@@ -16,6 +16,7 @@ import pandas as pd
 import numpy as np
 import os
 import time
+import argparse
 
 # ──────────────────────────────────────────────
 # CONFIGURATION
@@ -147,6 +148,10 @@ def main():
         if persistent_id == "unknown":
             continue
             
+        # Handle ghost tracks: keep only the highest confidence detection per frame
+        group_df = group_df.sort_values(by=["frame_id", "id_confidence"], ascending=[True, False])
+        group_df = group_df.drop_duplicates(subset=["frame_id"], keep="first")
+        
         # Setup continuous frame index
         min_frame = group_df["frame_id"].min()
         max_frame = group_df["frame_id"].max()
@@ -176,7 +181,8 @@ def main():
         reindexed_df["is_interpolated"] = reindexed_df["is_missing_original"] & ~reindexed_df["is_missing"]
         
         # Forward fill tracking metadata for interpolated frames
-        for col in ["track_id", "id_confidence", "id_method"]:
+        metadata_cols = ["track_id", "id_confidence", "id_method", "context"]
+        for col in metadata_cols:
             if col in reindexed_df.columns:
                 reindexed_df[col] = reindexed_df[col].ffill().bfill()
         
@@ -206,7 +212,7 @@ def main():
     
     # Select and order output columns
     out_cols = [
-        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method",
+        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method", "context",
         "pitch_smooth", "yaw_smooth", "roll_smooth", 
         "pose_label", "tilt_label", "confidence", 
         "is_interpolated", "is_missing", "openface_reliable"
@@ -230,4 +236,10 @@ def main():
     print(f" Total execution time: {execution_time:.2f} seconds\n")
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Label head pose from raw CSVs")
+    parser.add_argument("--input", default=INPUT_CSV, help="Input raw head pose CSV")
+    parser.add_argument("--output", default=OUTPUT_CSV, help="Output labeled head pose CSV")
+    args = parser.parse_args()
+    INPUT_CSV = args.input
+    OUTPUT_CSV = args.output
     main()

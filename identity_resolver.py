@@ -24,7 +24,7 @@ class BodyReIDFallback:
             self.extractor = FeatureExtractor(
                 model_name='osnet_x0_25',
                 model_path='', # auto-download
-                device='cuda'
+                device='cuda' if __import__('torch').cuda.is_available() else 'cpu'
             )
             self.enabled = True
             print("[INFO] OSNet initialized for Body Re-ID.")
@@ -56,7 +56,7 @@ class IdentityResolver:
         # Models
         if FaceAnalysis is not None:
             self.face_app = FaceAnalysis(name="buffalo_l", root=".")
-            self.face_app.prepare(ctx_id=-1, det_size=(640, 640))
+            self.face_app.prepare(ctx_id=0, det_size=(640, 640))  # 0=GPU, -1=CPU
         else:
             self.face_app = None
             

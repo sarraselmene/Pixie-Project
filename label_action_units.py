@@ -22,6 +22,7 @@ import pandas as pd
 import numpy as np
 import os
 import time
+import argparse
 
 # ──────────────────────────────────────────────
 # CONFIGURATION
@@ -144,9 +145,15 @@ def main():
     if os.path.exists(HEAD_POSE_CSV):
         print(f"Loading head pose data from {HEAD_POSE_CSV} for reliability checking...")
         try:
-            hp_df = pd.read_csv(HEAD_POSE_CSV, usecols=["frame_id", "track_id", "persistent_id", "openface_reliable"])
+            hp_df = pd.read_csv(HEAD_POSE_CSV, usecols=["frame_id", "track_id", "persistent_id", "openface_reliable", "context"])
+            
+            # Use context to merge if available
+            merge_cols = ["frame_id", "track_id", "persistent_id"]
+            if "context" in hp_df.columns and "context" in df.columns:
+                merge_cols.append("context")
+                
             hp_df = hp_df.rename(columns={"openface_reliable": "pose_reliable"})
-            df = pd.merge(df, hp_df, on=["frame_id", "track_id", "persistent_id"], how="left")
+            df = pd.merge(df, hp_df, on=merge_cols, how="left")
         except ValueError:
             print(f"[WARN] openface_reliable column missing in {HEAD_POSE_CSV}. Skipping pose reliability check.")
             df["pose_reliable"] = True
@@ -204,6 +211,10 @@ def main():
         if persistent_id == "unknown":
             continue
             
+        # Handle ghost tracks: keep highest confidence per frame
+        group_df = group_df.sort_values(by=["frame_id", "id_confidence"], ascending=[True, False])
+        group_df = group_df.drop_duplicates(subset=["frame_id"], keep="first")
+        
         min_frame = group_df["frame_id"].min()
         max_frame = group_df["frame_id"].max()
         group_df = group_df.set_index("frame_id")
@@ -239,7 +250,8 @@ def main():
         reindexed["is_missing"] = reindexed[get_smoothed_col("AU06_r")].isna()
 
         # Forward fill tracking metadata for interpolated frames
-        for col in ["track_id", "id_confidence", "id_method"]:
+        metadata_cols = ["track_id", "id_confidence", "id_method", "context"]
+        for col in metadata_cols:
             if col in reindexed.columns:
                 reindexed[col] = reindexed[col].ffill().bfill()
                 
@@ -449,7 +461,7 @@ def main():
         final_df[col] = final_df[col].round(4)
 
     out_cols = [
-        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method",
+        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method", "context",
         "genuine_smile",        "smile_confidence",
         "fatigue_indicator",    "fatigue_confidence",
         "yawning",              "yawning_confidence",
@@ -512,4 +524,14 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Label action units from raw CSVs")
+    parser.add_argument("--input", default=INPUT_CSV, help="Input raw AU CSV")
+    parser.add_argument("--head-pose", default=HEAD_POSE_CSV, help="Labeled head pose CSV")
+    parser.add_argument("--output", default=OUTPUT_CSV, help="Output labeled AU CSV")
+    parser.add_argument("--events-output", default=EVENTS_CSV, help="Output collective events CSV")
+    args = parser.parse_args()
+    INPUT_CSV = args.input
+    HEAD_POSE_CSV = args.head_pose
+    OUTPUT_CSV = args.output
+    EVENTS_CSV = args.events_output
     main()

@@ -742,7 +742,7 @@ class SummaryBuilder:
         self._last_frame: dict[str, int]     = {}
         self._done:       list[Episode]      = []
 
-    def ingest(self, fid: int, tid: int, beh: str, conf: float) -> None:
+    def ingest(self, fid: int, pid: str, beh: str, conf: float) -> None:
         gap = fid - self._last_frame.get(pid, -9999)
         self._last_frame[pid] = fid
         ep = self._open.get(pid)

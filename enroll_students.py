@@ -38,7 +38,7 @@ def main():
     # Initialize InsightFace
     print("[INFO] Initializing InsightFace buffalo_l...")
     app = FaceAnalysis(name="buffalo_l", root=".")
-    app.prepare(ctx_id=-1, det_size=(640, 640))  # ctx_id=-1 means CPU
+    app.prepare(ctx_id=0, det_size=(640, 640))  # 0=GPU, -1=CPU
 
     # Initialize Database
     conn = init_db(IdentityConfig.DB_PATH)
