@@ -1,9 +1,14 @@
 mediapipe
 opencv-python
 numpy
+pandas
 ultralytics
-lap
+lapx # (lapx is a maintained fork of lap)
 insightface
-onnxruntime
-pandas 
-sqlite3
+onnxruntime-gpu
+sixdrepnet
+torch
+torchvision
+scikit-image
+scipy
+git+https://github.com/KaiyangZhou/deep-person-reid.git@master#egg=torchreid # torchreid for body fallback
