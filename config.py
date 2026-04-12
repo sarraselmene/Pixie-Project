@@ -29,7 +29,7 @@ class Paths:
 
 class GlobalConfig:
     # Common across multiple pipelines
-    FPS = 30
+    FPS = 15
     OPENFACE_CONFIDENCE_THRESH = 0.85
     MEDIAN_WINDOW = 5
     INTERPOLATE_LIMIT = 3
@@ -156,3 +156,25 @@ class BodyGesturesConfig:
     HAND_VEL_NORM = 0.06
     HAND_RAISE_HOLD = 6
     HAND_LOWER_HOLD = 15
+
+
+class IdentityConfig:
+    # Matching thresholds (Cosine Similarity)
+    FACE_MATCH_THRESH = 0.45
+    BODY_MATCH_THRESH = 0.55
+    BODY_CONFIDENCE_CAP = 0.70
+
+    # Cache and Voting
+    CACHE_REFRESH_FRAMES = 30
+    VOTE_WINDOW = 7
+    VOTE_SUPERMAJORITY = 0.60
+    CONFIDENCE_DECAY_PER_FRAME = 0.01
+
+    # Buffer & Track Resurrection
+    HOLD_FRAMES = 90
+    IOU_RESURRECT_THRESHOLD = 0.30
+    IOU_CONFLICT_THRESHOLD = 0.50
+
+    # Paths
+    ENROLLMENT_DIR = "enrollment"
+    DB_PATH = "students.db"

@@ -158,11 +158,11 @@ def main():
         print(f"Loading head pose data from {HEAD_POSE_CSV}...")
         try:
             hp_df = pd.read_csv(HEAD_POSE_CSV, usecols=[
-                "frame_id", "track_id", "openface_reliable",
+                "frame_id", "track_id", "persistent_id", "openface_reliable",
                 "yaw_smooth", "pitch_smooth"
             ])
             hp_df = hp_df.rename(columns={"openface_reliable": "pose_reliable"})
-            df = pd.merge(df, hp_df, on=["frame_id", "track_id"], how="left")
+            df = pd.merge(df, hp_df, on=["frame_id", "track_id", "persistent_id"], how="left")
             has_head_pose = True
         except ValueError as e:
             print(f"[WARN] Could not load head pose columns: {e}")
@@ -186,10 +186,13 @@ def main():
     # STEP 1: PER-TRACK PREPROCESSING
     # ──────────────────────────────────────────────
     processed_tracks = []
-    grouped = df.groupby("track_id")
+    grouped = df.groupby("persistent_id")
     print(f"\nProcessing {len(grouped)} track(s)...")
 
-    for track_id, group_df in grouped:
+    for persistent_id, group_df in grouped:
+        if persistent_id == "unknown":
+            continue
+            
         min_frame = group_df["frame_id"].min()
         max_frame = group_df["frame_id"].max()
         group_df = group_df.set_index("frame_id")
@@ -261,12 +264,17 @@ def main():
         if not has_head_pose:
             reindexed["eye_head_divergence"] = np.nan
 
-        reindexed["track_id"] = track_id
+        # Forward-fill tracking columns for interpolated frames
+        for col in ["track_id", "id_confidence", "id_method"]:
+            if col in reindexed.columns:
+                reindexed[col] = reindexed[col].ffill().bfill()
+                
+        reindexed["persistent_id"] = persistent_id
         reindexed = reindexed.reset_index()
         processed_tracks.append(reindexed)
 
     final_df = pd.concat(processed_tracks, ignore_index=True)
-    final_df = final_df.sort_values(by=["frame_id", "track_id"]).reset_index(drop=True)
+    final_df = final_df.sort_values(by=["frame_id", "persistent_id"]).reset_index(drop=True)
 
     # ──────────────────────────────────────────────
     # STEP 3: CLASSIFICATION
@@ -280,23 +288,23 @@ def main():
     # STEP 4: DURATION ENFORCEMENT
     # ──────────────────────────────────────────────
     print("Enforcing minimum-duration thresholds per track...")
-    for track_id in final_df["track_id"].unique():
-        mask = final_df["track_id"] == track_id
+    for persistent_id in final_df["persistent_id"].unique():
+        mask = final_df["persistent_id"] == persistent_id
 
         # Horizontal
         original_h = final_df.loc[mask, "gaze_h_label"].copy()
         filtered_h = enforce_min_duration(original_h, gaze_min_frames)
-        suppressed_h = filtered_h == "_suppressed"
+        suppressed_idx_h = filtered_h[filtered_h == "_suppressed"].index
         # Revert suppressed labels to "Center" (neutral) and zero confidence
-        final_df.loc[mask & suppressed_h.values, "gaze_h_label"] = "Center"
-        final_df.loc[mask & suppressed_h.values, "h_confidence"] = 0.0
+        final_df.loc[suppressed_idx_h, "gaze_h_label"] = "Center"
+        final_df.loc[suppressed_idx_h, "h_confidence"] = 0.0
 
         # Vertical
         original_v = final_df.loc[mask, "gaze_v_label"].copy()
         filtered_v = enforce_min_duration(original_v, gaze_min_frames)
-        suppressed_v = filtered_v == "_suppressed"
-        final_df.loc[mask & suppressed_v.values, "gaze_v_label"] = "Level"
-        final_df.loc[mask & suppressed_v.values, "v_confidence"] = 0.0
+        suppressed_idx_v = filtered_v[filtered_v == "_suppressed"].index
+        final_df.loc[suppressed_idx_v, "gaze_v_label"] = "Level"
+        final_df.loc[suppressed_idx_v, "v_confidence"] = 0.0
 
     # ──────────────────────────────────────────────
     # STEP 5: FORMAT & SAVE
@@ -310,7 +318,7 @@ def main():
             final_df[col] = final_df[col].round(4)
 
     out_cols = [
-        "frame_id", "track_id",
+        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method",
         "gaze_angle_x_smooth", "gaze_angle_y_smooth",
         "gaze_h_label", "h_confidence",
         "gaze_v_label", "v_confidence",
@@ -360,13 +368,13 @@ def main():
 
     # Per-track breakdown
     print("\n  Per-Track Breakdown:")
-    for tid in sorted(output_df["track_id"].unique()):
-        t = reliable_df[reliable_df["track_id"] == tid]
+    for pid in sorted(output_df["persistent_id"].unique()):
+        t = reliable_df[reliable_df["persistent_id"] == pid]
         h_center = (t["gaze_h_label"] == "Center").sum()
         v_level  = (t["gaze_v_label"] == "Level").sum()
         v_down   = (t["gaze_v_label"] == "Down").sum()
         stab     = t["gaze_stability"].mean() if len(t) > 0 else 0.0
-        print(f"    Track {tid}: h_center={h_center}, v_level={v_level}, "
+        print(f"    Target {pid}: h_center={h_center}, v_level={v_level}, "
               f"v_down={v_down}, stab_mean={stab:.3f}")
 
     print("─" * 50)

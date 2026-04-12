@@ -660,7 +660,7 @@ class HandRaiseSM:
 
 @dataclass
 class TrackState:
-    track_id:    int
+    persistent_id: str
     kpb:         KeypointBuffer   = field(default_factory=KeypointBuffer)
     posture_cls: PostureClassifier = field(default_factory=PostureClassifier)
     bounding:    BoundingDetector  = field(default_factory=BoundingDetector)
@@ -718,7 +718,7 @@ class TrackState:
 
 @dataclass
 class Episode:
-    track_id: int; behaviour: str
+    persistent_id: str; behaviour: str
     start_frame: int; end_frame: int
     conf_sum: float = 0.0; n_frames: int = 0
 
@@ -738,17 +738,17 @@ class SummaryBuilder:
     GAP_TOLERANCE = 5
 
     def __init__(self) -> None:
-        self._open:       dict[int, Episode] = {}
-        self._last_frame: dict[int, int]     = {}
+        self._open:       dict[str, Episode] = {}
+        self._last_frame: dict[str, int]     = {}
         self._done:       list[Episode]      = []
 
     def ingest(self, fid: int, tid: int, beh: str, conf: float) -> None:
-        gap = fid - self._last_frame.get(tid, -9999)
-        self._last_frame[tid] = fid
-        ep = self._open.get(tid)
+        gap = fid - self._last_frame.get(pid, -9999)
+        self._last_frame[pid] = fid
+        ep = self._open.get(pid)
         if ep is None or ep.behaviour != beh or gap > self.GAP_TOLERANCE:
             if ep: self._done.append(ep)
-            self._open[tid] = Episode(tid, beh, fid, fid, conf, 1)
+            self._open[pid] = Episode(pid, beh, fid, fid, conf, 1)
         else:
             ep.extend(fid, conf)
 
@@ -758,7 +758,7 @@ class SummaryBuilder:
 
     @property
     def episodes(self) -> list[Episode]:
-        return sorted(self._done, key=lambda e: (e.track_id, e.start_frame))
+        return sorted(self._done, key=lambda e: (e.persistent_id, e.start_frame))
 
 
 def dominant_behaviour(feat: dict) -> tuple[str, float]:
@@ -772,26 +772,26 @@ def dominant_behaviour(feat: dict) -> tuple[str, float]:
 # CSV LOADER — reads raw_body_multi.csv into a frame-indexed structure
 # ==============================================================================
 
-def load_body_csv(body_csv: str) -> tuple[dict[int, dict[int, np.ndarray]], dict[int, dict[int, tuple]], list[int]]:
+def load_body_csv(body_csv: str) -> tuple[dict[int, dict[str, np.ndarray]], dict[int, dict[str, tuple]], list[int]]:
     """
     Reads raw_body_multi.csv (long format: 17 rows per person per frame).
     Returns:
-        body_index  : {frame_id: {track_id: np.ndarray(17, 3)}}
-        bbox_index  : {frame_id: {track_id: (x1, y1, x2, y2)}}
+        body_index  : {frame_id: {persistent_id: np.ndarray(17, 3)}}
+        bbox_index  : {frame_id: {persistent_id: (x1, y1, x2, y2)}}
         frame_ids   : sorted list of all unique frame_ids in the CSV
     """
     print(f"[CSV]   Loading {body_csv}", end="", flush=True)
 
-    body_index: dict[int, dict[int, np.ndarray]] = defaultdict(dict)
-    bbox_index: dict[int, dict[int, tuple]] = defaultdict(dict)
+    body_index: dict[int, dict[str, np.ndarray]] = defaultdict(dict)
+    bbox_index: dict[int, dict[str, tuple]] = defaultdict(dict)
     chunk_size  = 17 * 20 * 500
 
     for chunk in pd.read_csv(
         body_csv,
         dtype={
-            "frame_id":     "Int64",
-            "track_id":     "Int64",
-            "landmark_idx": "Int64",
+            "frame_id":      "Int64",
+            "persistent_id": "string",
+            "landmark_idx":  "Int64",
             "x":             float,
             "y":             float,
             "visibility":    float,
@@ -805,14 +805,16 @@ def load_body_csv(body_csv: str) -> tuple[dict[int, dict[int, np.ndarray]], dict
         chunk = chunk.dropna(subset=["landmark_idx"])
         chunk["landmark_idx"] = chunk["landmark_idx"].astype(int)
 
-        for (fid, tid), grp in chunk.groupby(["frame_id", "track_id"]):
-            fid = int(fid); tid = int(tid)
+        chunk["persistent_id"] = chunk["persistent_id"].fillna("unknown")
+        for (fid, pid), grp in chunk.groupby(["frame_id", "persistent_id"]):
+            if pid == "unknown": continue
+            fid = int(fid); pid = str(pid)
             arr = np.zeros((N_KP, 3), dtype=np.float64)
 
             # Bbox
             bx1 = grp["bbox_x1"].iloc[0]
             if not pd.isna(bx1):
-                bbox_index[fid][tid] = (
+                bbox_index[fid][pid] = (
                     float(bx1),
                     float(grp["bbox_y1"].iloc[0]),
                     float(grp["bbox_x2"].iloc[0]),
@@ -830,7 +832,7 @@ def load_body_csv(body_csv: str) -> tuple[dict[int, dict[int, np.ndarray]], dict
                 except (ValueError, TypeError):
                     pass
 
-            body_index[fid][tid] = arr
+            body_index[fid][pid] = arr
 
         print(".", end="", flush=True)
 
@@ -846,7 +848,7 @@ def load_body_csv(body_csv: str) -> tuple[dict[int, dict[int, np.ndarray]], dict
 # ==============================================================================
 
 _RAW_COLS = [
-    "frame_id", "track_id", "shoulder_width_px",
+    "frame_id", "persistent_id", "shoulder_width_px",
     "detection_mode",
     "knee_angle_left", "knee_angle_right", "avg_knee_angle",
     "spine_tilt_deg",  "nose_drop_norm",   "hip_forward_norm",
@@ -858,7 +860,7 @@ _RAW_COLS = [
     "hand_raised",
 ]
 _SUM_COLS = [
-    "track_id", "behaviour",
+    "persistent_id", "behaviour",
     "start_frame", "end_frame", "duration_frames", "confidence_avg",
 ]
 
@@ -880,11 +882,12 @@ def load_head_pose_csv(head_pose_csv: str) -> dict:
     for _, row in df.iterrows():
         try:
             fid = int(row["frame_id"])
-            tid = int(row["track_id"])
+            pid = str(row["persistent_id"])
+            if pid == "unknown": continue
             if fid not in hp_index:
                 hp_index[fid] = {}
             if not math.isnan(row["pitch_smooth"]):
-                hp_index[fid][tid] = float(row["pitch_smooth"])
+                hp_index[fid][pid] = float(row["pitch_smooth"])
         except ValueError:
             pass
     return hp_index
@@ -928,10 +931,10 @@ def run(
     track_states: dict = {}
     summary   = SummaryBuilder()
 
-    def get_track(tid: int) -> TrackState:
-        if tid not in track_states:
-            track_states[tid] = TrackState(track_id=tid)
-        return track_states[tid]
+    def get_track(pid: str) -> TrackState:
+        if pid not in track_states:
+            track_states[pid] = TrackState(persistent_id=pid)
+        return track_states[pid]
 
     rows_written   = 0
 
@@ -941,18 +944,18 @@ def run(
         if not persons:
             continue
 
-        for track_id, kp_array in persons.items():
-            track = get_track(track_id)
-            bbox = bbox_index.get(frame_id, {}).get(track_id, None)
-            pitch = head_pose_index.get(frame_id, {}).get(track_id, None)
+        for pid, kp_array in persons.items():
+            track = get_track(pid)
+            bbox = bbox_index.get(frame_id, {}).get(pid, None)
+            pitch = head_pose_index.get(frame_id, {}).get(pid, None)
 
             feat  = track.process(kp_array, bbox=bbox, head_pitch=pitch)
 
-            raw_w.writerow({"frame_id": frame_id, "track_id": track_id, **feat})
+            raw_w.writerow({"frame_id": frame_id, "persistent_id": pid, **feat})
             rows_written += 1
 
             beh_label, beh_conf = dominant_behaviour(feat)
-            summary.ingest(frame_id, track_id, beh_label, beh_conf)
+            summary.ingest(frame_id, pid, beh_label, beh_conf)
 
     raw_fh.flush()
     raw_fh.close()
@@ -966,7 +969,7 @@ def run(
         w.writeheader()
         for ep in episodes:
             w.writerow({
-                "track_id":        ep.track_id,
+                "persistent_id":   ep.persistent_id,
                 "behaviour":       ep.behaviour,
                 "start_frame":     ep.start_frame,
                 "end_frame":       ep.end_frame,
@@ -978,10 +981,10 @@ def run(
     print(f"        {len(track_states)} unique track IDs.\n")
 
     print(f"{'='*64}")
-    print(f"  {'ID':>4}  {'Behaviour':<14} {'Start':>7} {'End':>7} {'Frames':>7} {'Conf':>6}")
+    print(f"  {'ID':>14}  {'Behaviour':<14} {'Start':>7} {'End':>7} {'Frames':>7} {'Conf':>6}")
     print(f"{'='*64}")
     for ep in episodes:
-        print(f"  {ep.track_id:>4}  {ep.behaviour:<14} "
+        print(f"  {ep.persistent_id:>14}  {ep.behaviour:<14} "
               f"{ep.start_frame:>7} {ep.end_frame:>7} "
               f"{ep.duration_frames:>7} {ep.confidence_avg:>6.3f}")
     print(f"{'='*64}\n")

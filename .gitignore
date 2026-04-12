@@ -8,4 +8,14 @@ face_landmarker.task
 testing_vid/
 face_crops/
 openface_output/
+enrollment/
+real_test/
+*.db
+
+
+models/
+*.onnx
+
+
+analyze_output.py
 

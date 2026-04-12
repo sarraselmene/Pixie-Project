@@ -140,10 +140,13 @@ def main():
         return
 
     processed_tracks = []
-    grouped = df.groupby("track_id")
+    grouped = df.groupby("persistent_id")
     
     print("Processing individual tracks (smoothing & interpolating)...")
-    for track_id, group_df in grouped:
+    for persistent_id, group_df in grouped:
+        if persistent_id == "unknown":
+            continue
+            
         # Setup continuous frame index
         min_frame = group_df["frame_id"].min()
         max_frame = group_df["frame_id"].max()
@@ -172,14 +175,19 @@ def main():
         # It's interpolated if it was originally missing but the smooth column now has data
         reindexed_df["is_interpolated"] = reindexed_df["is_missing_original"] & ~reindexed_df["is_missing"]
         
+        # Forward fill tracking metadata for interpolated frames
+        for col in ["track_id", "id_confidence", "id_method"]:
+            if col in reindexed_df.columns:
+                reindexed_df[col] = reindexed_df[col].ffill().bfill()
+        
         # Clean up
         reindexed_df = reindexed_df.reset_index().rename(columns={"index": "frame_id"})
-        reindexed_df["track_id"] = track_id
+        reindexed_df["persistent_id"] = persistent_id
         
         processed_tracks.append(reindexed_df)
 
     final_df = pd.concat(processed_tracks, ignore_index=True)
-    final_df = final_df.sort_values(by=["frame_id", "track_id"]).reset_index(drop=True)
+    final_df = final_df.sort_values(by=["frame_id", "persistent_id"]).reset_index(drop=True)
     
     # 3. Apply Classification and Confidence Scoring
     print("Applying discrete classification thresholds ...")
@@ -198,7 +206,7 @@ def main():
     
     # Select and order output columns
     out_cols = [
-        "frame_id", "track_id", 
+        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method",
         "pitch_smooth", "yaw_smooth", "roll_smooth", 
         "pose_label", "tilt_label", "confidence", 
         "is_interpolated", "is_missing", "openface_reliable"

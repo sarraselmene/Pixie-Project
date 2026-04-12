@@ -43,11 +43,12 @@ import numpy as np
 import torch
 from ultralytics import YOLO
 from sixdrepnet import SixDRepNet
+from config import GlobalConfig
 
 # ──────────────────────────────────────────────
 # CONFIGURATION
 # ──────────────────────────────────────────────
-INPUT_SOURCE = "testing_vid/own_vid(gaze direction)1.mp4"
+INPUT_SOURCE = "real_test"
 
 BODY_OUTPUT      = "raw_body_multi.csv"
 HEAD_POSE_OUTPUT = "raw_head_pose_multi.csv"
@@ -65,7 +66,7 @@ OPENFACE_DIR = r"C:\Users\mouss\Documents\OpenFace_2.2.0_win_x86"
 OPENFACE_EXE = os.path.join(OPENFACE_DIR, "FaceLandmarkImg.exe")
 
 # ── Performance tuning ──
-FRAME_STRIDE        = 1     # process every Nth frame (1 = all, 2 = half, etc.)
+TARGET_FPS          = GlobalConfig.FPS  # Process at this FPS (stride calculated dynamically)
 INFERENCE_SIZE      = 480   # YOLO inference resolution (lower = faster)
 EXPAND_RATIO        = 0.20  # body bbox expansion for face detection crop
 OPENFACE_BATCH_SIZE = 300  # OpenFace batch trigger size
@@ -360,20 +361,41 @@ def main():
     else:
         openface_available = True
 
-    if not os.path.isfile(INPUT_SOURCE):
-        print(f"[ERROR] Video file not found: {INPUT_SOURCE}")
+    video_files = []
+    if os.path.exists(INPUT_SOURCE):
+        if os.path.isdir(INPUT_SOURCE):
+            video_files = sorted([os.path.join(INPUT_SOURCE, f) for f in os.listdir(INPUT_SOURCE) if f.lower().endswith(('.mov', '.mp4', '.avi'))])
+        elif os.path.isfile(INPUT_SOURCE):
+            video_files = [INPUT_SOURCE]
+
+    if not video_files:
+        print(f"[ERROR] No video files found in: {INPUT_SOURCE}")
         sys.exit(1)
 
-    cap = cv2.VideoCapture(INPUT_SOURCE)
-    if not cap.isOpened():
-        print(f"[ERROR] Cannot open video: {INPUT_SOURCE}")
-        sys.exit(1)
+    total_frames = 0
+    video_fps = 0
+    frame_h = 0
+    frame_w = 0
 
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    frame_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    frame_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    print(f"[INFO] Video: {frame_w}x{frame_h}, {total_frames} frames.")
-    print(f"[INFO] Frame stride: {FRAME_STRIDE} | Inference size: {INFERENCE_SIZE}px")
+    for vf in video_files:
+        temp_cap = cv2.VideoCapture(vf)
+        if not temp_cap.isOpened():
+            print(f"[ERROR] Cannot open video: {vf}")
+            sys.exit(1)
+        total_frames += int(temp_cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        if video_fps == 0:
+            video_fps = temp_cap.get(cv2.CAP_PROP_FPS)
+            frame_h = int(temp_cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            frame_w = int(temp_cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        temp_cap.release()
+
+    if video_fps > 0 and TARGET_FPS > 0:
+        frame_stride = max(1, int(round(video_fps / TARGET_FPS)))
+    else:
+        frame_stride = 1
+
+    print(f"[INFO] Video: {frame_w}x{frame_h}, {total_frames} frames, ~{video_fps:.2f} FPS.")
+    print(f"[INFO] Target FPS: {TARGET_FPS} -> Frame stride: {frame_stride} | Inference size: {INFERENCE_SIZE}px")
 
     # Start OpenFace background worker
     of_worker = None
@@ -385,17 +407,25 @@ def main():
     processed_frames = 0
     print("[INFO] Starting extraction loop...")
 
+    def frame_generator():
+        for vf in video_files:
+            cap = cv2.VideoCapture(vf)
+            while True:
+                ret, frame = cap.read()
+                if not ret:
+                    break
+                yield frame
+            cap.release()
+
+    generator = frame_generator()
+
     try:
-        while True:
-            ret, frame = cap.read()
-            if not ret:
-                print("\n[INFO] End of video stream.")
-                break
+        for frame in generator:
 
             print(f"Processing video frame {frame_id}/{total_frames}...", end='\r', flush=True)
 
             # ── Frame stride: skip frames ──
-            if frame_id % FRAME_STRIDE != 0:
+            if frame_id % frame_stride != 0:
                 frame_id += 1
                 continue
 
@@ -560,7 +590,6 @@ def main():
         print("\n[INFO] Interrupted by user (Ctrl+C).")
 
     finally:
-        cap.release()
         cv2.destroyAllWindows()
 
         body_csv_file.close()

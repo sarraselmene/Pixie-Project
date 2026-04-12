@@ -144,9 +144,9 @@ def main():
     if os.path.exists(HEAD_POSE_CSV):
         print(f"Loading head pose data from {HEAD_POSE_CSV} for reliability checking...")
         try:
-            hp_df = pd.read_csv(HEAD_POSE_CSV, usecols=["frame_id", "track_id", "openface_reliable"])
+            hp_df = pd.read_csv(HEAD_POSE_CSV, usecols=["frame_id", "track_id", "persistent_id", "openface_reliable"])
             hp_df = hp_df.rename(columns={"openface_reliable": "pose_reliable"})
-            df = pd.merge(df, hp_df, on=["frame_id", "track_id"], how="left")
+            df = pd.merge(df, hp_df, on=["frame_id", "track_id", "persistent_id"], how="left")
         except ValueError:
             print(f"[WARN] openface_reliable column missing in {HEAD_POSE_CSV}. Skipping pose reliability check.")
             df["pose_reliable"] = True
@@ -197,10 +197,13 @@ def main():
     # STEP 1: PER-TRACK PREPROCESSING
     # ──────────────────────────────────────────────
     processed_tracks = []
-    grouped = df.groupby("track_id")
+    grouped = df.groupby("persistent_id")
     print(f"\nProcessing {len(grouped)} track(s)...")
 
-    for track_id, group_df in grouped:
+    for persistent_id, group_df in grouped:
+        if persistent_id == "unknown":
+            continue
+            
         min_frame = group_df["frame_id"].min()
         max_frame = group_df["frame_id"].max()
         group_df = group_df.set_index("frame_id")
@@ -235,12 +238,17 @@ def main():
         # Final missing flag: frame has no usable data after smoothing
         reindexed["is_missing"] = reindexed[get_smoothed_col("AU06_r")].isna()
 
-        reindexed["track_id"] = track_id
+        # Forward fill tracking metadata for interpolated frames
+        for col in ["track_id", "id_confidence", "id_method"]:
+            if col in reindexed.columns:
+                reindexed[col] = reindexed[col].ffill().bfill()
+                
+        reindexed["persistent_id"] = persistent_id
         reindexed = reindexed.reset_index()
         processed_tracks.append(reindexed)
 
     final_df = pd.concat(processed_tracks, ignore_index=True)
-    final_df = final_df.sort_values(by=["frame_id", "track_id"]).reset_index(drop=True)
+    final_df = final_df.sort_values(by=["frame_id", "persistent_id"]).reset_index(drop=True)
 
     # ──────────────────────────────────────────────
     # STEP 2: PER-FRAME EXPRESSION LABELING
@@ -287,7 +295,7 @@ def main():
 
     # Compute rolling mean of AU45 per track for fatigue window
     final_df["_au45_rolling"] = (
-        final_df.groupby("track_id")[get_smoothed_col("AU45_r")]
+        final_df.groupby("persistent_id")[get_smoothed_col("AU45_r")]
         .transform(lambda x: x.rolling(fatigue_min_frames, min_periods=1, center=True).mean())
     )
     au45_roll = final_df["_au45_rolling"].values
@@ -386,8 +394,8 @@ def main():
         "talking_flag":         (talking_min_frames,    "talking_confidence"),
     }
 
-    for track_id in final_df["track_id"].unique():
-        track_mask = final_df["track_id"] == track_id
+    for persistent_id in final_df["persistent_id"].unique():
+        track_mask = final_df["persistent_id"] == persistent_id
         for label_col, (min_frames, conf_col) in label_duration_map.items():
             original = final_df.loc[track_mask, label_col].copy()
             filtered = enforce_min_duration(original, min_frames)
@@ -413,7 +421,7 @@ def main():
             & (final_df["frame_id"] <= win_end)
             & (final_df["genuine_smile"] == True)
         ]
-        smiling_tracks = window_data["track_id"].unique()
+        smiling_tracks = window_data["persistent_id"].unique()
         if len(smiling_tracks) >= COLLECTIVE_MIN_TRACKS:
             collective_events.append({
                 "window_start_frame": win_start,
@@ -441,7 +449,7 @@ def main():
         final_df[col] = final_df[col].round(4)
 
     out_cols = [
-        "frame_id", "track_id",
+        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method",
         "genuine_smile",        "smile_confidence",
         "fatigue_indicator",    "fatigue_confidence",
         "yawning",              "yawning_confidence",
@@ -484,15 +492,15 @@ def main():
 
     # Per-track breakdown
     print("\n  Per-Track Breakdown:")
-    for track_id in sorted(output_df["track_id"].unique()):
-        t = output_df[output_df["track_id"] == track_id]
+    for pid in sorted(output_df["persistent_id"].unique()):
+        t = output_df[output_df["persistent_id"] == pid]
         t_rel = t[t["openface_reliable"]]
         parts = []
         for label_name, col in label_cols.items():
             parts.append(f"{label_name.split()[0].lower()}={int(t[col].sum())}")
         expr_m = t_rel["expressiveness_score"].mean() if len(t_rel) > 0 else 0.0
         parts.append(f"expr_mean={expr_m:.3f}")
-        print(f"    Track {track_id}: {', '.join(parts)}")
+        print(f"    Target {pid}: {', '.join(parts)}")
 
     print(f"\n  Collective Smile Events: {len(events_df)} window(s) flagged")
     print("─" * 50)
