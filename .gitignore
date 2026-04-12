@@ -3,19 +3,17 @@ venvpt/
 hand_landmarker.task
 pose_landmarker_full.task
 face_landmarker.task
-*.csv
+
 *.pt
 testing_vid/
-face_crops/
-openface_output/
+face_crops*/
+openface_output*/
 enrollment/
 real_test/
 *.db
-
+*.csv
 
 models/
 *.onnx
 
-
 analyze_output.py
-

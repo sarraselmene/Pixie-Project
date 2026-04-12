@@ -772,18 +772,20 @@ def dominant_behaviour(feat: dict) -> tuple[str, float]:
 # CSV LOADER — reads raw_body_multi.csv into a frame-indexed structure
 # ==============================================================================
 
-def load_body_csv(body_csv: str) -> tuple[dict[int, dict[str, np.ndarray]], dict[int, dict[str, tuple]], list[int]]:
+def load_body_csv(body_csv: str) -> tuple[dict[int, dict[str, np.ndarray]], dict[int, dict[str, tuple]], dict[int, dict[str, str]], list[int]]:
     """
     Reads raw_body_multi.csv (long format: 17 rows per person per frame).
     Returns:
-        body_index  : {frame_id: {persistent_id: np.ndarray(17, 3)}}
-        bbox_index  : {frame_id: {persistent_id: (x1, y1, x2, y2)}}
-        frame_ids   : sorted list of all unique frame_ids in the CSV
+        body_index   : {frame_id: {persistent_id: np.ndarray(17, 3)}}
+        bbox_index   : {frame_id: {persistent_id: (x1, y1, x2, y2)}}
+        context_index: {frame_id: {persistent_id: context_string}}
+        frame_ids    : sorted list of all unique frame_ids in the CSV
     """
     print(f"[CSV]   Loading {body_csv}", end="", flush=True)
 
     body_index: dict[int, dict[str, np.ndarray]] = defaultdict(dict)
     bbox_index: dict[int, dict[str, tuple]] = defaultdict(dict)
+    context_index: dict[int, dict[str, str]] = defaultdict(dict)
     chunk_size  = 17 * 20 * 500
 
     for chunk in pd.read_csv(
@@ -791,6 +793,7 @@ def load_body_csv(body_csv: str) -> tuple[dict[int, dict[str, np.ndarray]], dict
         dtype={
             "frame_id":      "Int64",
             "persistent_id": "string",
+            "context":       "string",
             "landmark_idx":  "Int64",
             "x":             float,
             "y":             float,
@@ -810,6 +813,10 @@ def load_body_csv(body_csv: str) -> tuple[dict[int, dict[str, np.ndarray]], dict
             if pid == "unknown": continue
             fid = int(fid); pid = str(pid)
             arr = np.zeros((N_KP, 3), dtype=np.float64)
+
+            # Context
+            ctx_val = grp["context"].iloc[0] if "context" in grp.columns else ""
+            context_index[fid][pid] = str(ctx_val) if pd.notna(ctx_val) else ""
 
             # Bbox
             bx1 = grp["bbox_x1"].iloc[0]
@@ -839,7 +846,7 @@ def load_body_csv(body_csv: str) -> tuple[dict[int, dict[str, np.ndarray]], dict
     frame_ids = sorted(body_index.keys())
     print(f"\n[CSV]   {len(frame_ids)} frames loaded, "
           f"frame range [{frame_ids[0]} … {frame_ids[-1]}]")
-    return body_index, bbox_index, frame_ids
+    return body_index, bbox_index, context_index, frame_ids
 
 
 
@@ -848,7 +855,7 @@ def load_body_csv(body_csv: str) -> tuple[dict[int, dict[str, np.ndarray]], dict
 # ==============================================================================
 
 _RAW_COLS = [
-    "frame_id", "persistent_id", "shoulder_width_px",
+    "frame_id", "persistent_id", "context", "shoulder_width_px",
     "detection_mode",
     "knee_angle_left", "knee_angle_right", "avg_knee_angle",
     "spine_tilt_deg",  "nose_drop_norm",   "hip_forward_norm",
@@ -860,7 +867,7 @@ _RAW_COLS = [
     "hand_raised",
 ]
 _SUM_COLS = [
-    "persistent_id", "behaviour",
+    "persistent_id", "context", "behaviour",
     "start_frame", "end_frame", "duration_frames", "confidence_avg",
 ]
 
@@ -913,7 +920,7 @@ def run(
     print(f"  Behaviour Classifier v5  —  Headless Pipeline (Hybrid)")
     print(f"{'='*60}\n")
 
-    body_index, bbox_index, frame_ids = load_body_csv(body_csv)
+    body_index, bbox_index, context_index, frame_ids = load_body_csv(body_csv)
     head_pose_index = load_head_pose_csv(hp_csv)
 
     if not frame_ids:
@@ -950,8 +957,9 @@ def run(
             pitch = head_pose_index.get(frame_id, {}).get(pid, None)
 
             feat  = track.process(kp_array, bbox=bbox, head_pitch=pitch)
+            ctx = context_index.get(frame_id, {}).get(pid, "")
 
-            raw_w.writerow({"frame_id": frame_id, "persistent_id": pid, **feat})
+            raw_w.writerow({"frame_id": frame_id, "persistent_id": pid, "context": ctx, **feat})
             rows_written += 1
 
             beh_label, beh_conf = dominant_behaviour(feat)
@@ -970,6 +978,7 @@ def run(
         for ep in episodes:
             w.writerow({
                 "persistent_id":   ep.persistent_id,
+                "context":         "",
                 "behaviour":       ep.behaviour,
                 "start_frame":     ep.start_frame,
                 "end_frame":       ep.end_frame,

@@ -3,6 +3,7 @@ recog_extract_raw.py
 =========================
 Multi-person behaviour extraction + Face Recognition Identity Layer.
 Replaces ephemeral track_ids with stable persistent_ids.
+Each video is processed independently with fresh tracker state.
 """
 
 import csv
@@ -155,48 +156,35 @@ def setup_db():
 # ──────────────────────────────────────────────
 # OPENFACE BACKGROUND WORKER
 # ──────────────────────────────────────────────
-class OpenFaceWorker:
+class OpenFaceWorker(threading.Thread):
     def __init__(self, face_crops_dir, openface_out_dir, batch_size=OPENFACE_BATCH_SIZE):
+        super().__init__(daemon=True)
         self.face_crops_dir = face_crops_dir
         self.openface_out_dir = openface_out_dir
         self.batch_size = batch_size
-        self.pending_crops = []
-        self.batch_count = 0
-        self.lock = threading.Lock()
-        self.task_queue = queue.Queue()
-        self.thread = threading.Thread(target=self._worker_loop, daemon=True)
+        self.q = queue.Queue()
+        self.current_batch = []
+        self.batch_id = 0
         self.total_processed = 0
-
-    def start(self):
-        os.makedirs(self.openface_out_dir, exist_ok=True)
-        self.thread.start()
-        print("[OpenFace] Background worker started")
-
+    
     def add_crop(self, filename):
-        with self.lock:
-            self.pending_crops.append(filename)
-            if len(self.pending_crops) >= self.batch_size:
-                batch = self.pending_crops.copy()
-                self.pending_crops.clear()
-                self.batch_count += 1
-                batch_id = self.batch_count
-                self.task_queue.put(("batch", batch_id, batch))
-
+        self.current_batch.append(filename)
+        if len(self.current_batch) >= self.batch_size:
+            self.batch_id += 1
+            self.q.put(("batch", self.batch_id, list(self.current_batch)))
+            self.current_batch = []
+    
     def flush_and_stop(self):
-        with self.lock:
-            if self.pending_crops:
-                self.batch_count += 1
-                batch_id = self.batch_count
-                batch = self.pending_crops.copy()
-                self.pending_crops.clear()
-                self.task_queue.put(("batch", batch_id, batch))
-        self.task_queue.put(("stop", None, None))
-        self.thread.join(timeout=600)
-        print(f"[OpenFace] Worker stopped. Total crops processed: {self.total_processed}")
+        if self.current_batch:
+            self.batch_id += 1
+            self.q.put(("batch", self.batch_id, list(self.current_batch)))
+            self.current_batch = []
+        self.q.put(("stop", None, None))
+        self.join(timeout=600)
 
-    def _worker_loop(self):
+    def run(self):
         while True:
-            action, batch_id, data = self.task_queue.get()
+            action, batch_id, data = self.q.get()
             if action == "stop": break
             elif action == "batch": self._process_batch(batch_id, data)
 
@@ -380,7 +368,6 @@ def process_single_video(
         id_resolver._last_locations = {}
 
     # ── Reset ByteTrack by creating a fresh tracker call ──
-    # (first call with persist=False resets the tracker)
     _dummy = np.zeros((100, 100, 3), dtype=np.uint8)
     pose_model.track(source=_dummy, tracker="bytetrack.yaml", persist=False, verbose=False)
 
@@ -598,4 +585,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
