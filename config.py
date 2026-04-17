@@ -37,14 +37,14 @@ class GlobalConfig:
 
 class HeadPoseConfig:
     # Hard Thresholds (Degrees)
-    PITCH_UP_THRESH = 15.0
-    PITCH_DOWN_THRESH = -15.0
+    PITCH_UP_THRESH = 10.0
+    PITCH_DOWN_THRESH = -22.0
     
-    YAW_LEFT_THRESH = 20.0
-    YAW_RIGHT_THRESH = -20.0
+    YAW_LEFT_THRESH = 30.0
+    YAW_RIGHT_THRESH = -28.0
     
-    ROLL_LEFT_THRESH = 15.0
-    ROLL_RIGHT_THRESH = -15.0
+    ROLL_LEFT_THRESH = 55.0
+    ROLL_RIGHT_THRESH = -55.0
 
     # OpenFace Reliability Limits
     YAW_RELIABLE_LIMIT = 35.0
@@ -85,8 +85,8 @@ class ActionUnitConfig:
     CONFIDENCE_MARGIN = 1.5
 
     # Genuine Smile
-    SMILE_AU06_THRESH = 1.0
-    SMILE_AU12_THRESH = 1.0
+    SMILE_AU06_THRESH = 1.8
+    SMILE_AU12_THRESH = 2.5
 
     # Fatigue
     FATIGUE_AU45_ROLLING_THRESH = 0.3
@@ -124,10 +124,10 @@ class BodyGesturesConfig:
     FALLBACK_SW = 100.0
 
     # Behaviour 1 & 3 : Sitting / Standing (with hysteresis)
-    SITTING_KNEE_ANGLE_MAX = 140.0
-    SITTING_KNEE_ANGLE_EXIT = 150.0    # Original CFG has this
-    STANDING_KNEE_ANGLE_MIN = 158.0
-    STANDING_KNEE_ANGLE_EXIT = 148.0   # Original CFG has this
+    SITTING_KNEE_ANGLE_MAX = 120.0
+    SITTING_KNEE_ANGLE_EXIT = 130.0    # Adjusted to follow MAX
+    STANDING_KNEE_ANGLE_MIN = 160.0
+    STANDING_KNEE_ANGLE_EXIT = 150.0   # Adjusted to follow MIN
     POSTURE_CONFIRM_FRAMES = 4
 
     # Upper-body fallback (desk-occluded lower body)
@@ -141,7 +141,7 @@ class BodyGesturesConfig:
 
     # Behaviour 2 : Slouching
     SLOUCH_SPINE_TILT_MAX = 12.0
-    SLOUCH_NOSE_DROP_NORM = 0.15
+    SLOUCH_NOSE_DROP_NORM = 0.12
     SLOUCH_HIP_FORWARD_NORM = 0.10
 
     # Behaviour 4 : Bounding (large body displacement)
@@ -154,7 +154,7 @@ class BodyGesturesConfig:
     HAND_ABOVE_MARGIN_NORM = 0.08
     ELBOW_ABOVE_SHOULDER = True
     HAND_VEL_NORM = 0.06
-    HAND_RAISE_HOLD = 6
+    HAND_RAISE_HOLD = 8
     HAND_LOWER_HOLD = 15
 
 
@@ -174,6 +174,12 @@ class IdentityConfig:
     HOLD_FRAMES = 90
     IOU_RESURRECT_THRESHOLD = 0.30
     IOU_CONFLICT_THRESHOLD = 0.50
+
+    # Spatial-Temporal Continuity Fallback
+    CONTINUITY_MAX_JUMP_RATIO = 0.15    # Max jump as fraction of frame diagonal
+    CONTINUITY_MAX_SIZE_CHANGE = 0.50   # Max bbox area change (50%)
+    CONTINUITY_DECAY_PER_FRAME = 0.015  # Faster decay than face cache
+    CONTINUITY_MIN_CONFIDENCE = 0.20    # Below this, expire the identity
 
     # Paths
     ENROLLMENT_DIR = "enrollment"

@@ -2,8 +2,8 @@
 recog_extract_raw.py
 =========================
 Multi-person behaviour extraction + Face Recognition Identity Layer.
-Replaces ephemeral track_ids with stable persistent_ids.
-Each video is processed independently with fresh tracker state.
+Processes a sequence of split video files as one CONTINUOUS stream.
+Tracker state, face resolution cache, and frame_ids persist across video boundaries.
 """
 
 import csv
@@ -51,9 +51,9 @@ OPENFACE_OUT_DIR = "openface_output"
 POSE_MODEL_PATH      = "yolov8n-pose.pt"
 FACE_YOLO_MODEL_PATH = "yolov11m-face.pt"
 
-# OpenFace (Linux / Lightning AI path)
-OPENFACE_DIR = "/teamspace/studios/this_studio/OpenFace/build/bin"
-OPENFACE_EXE = os.path.join(OPENFACE_DIR, "FaceLandmarkImg")
+# OpenFace (Docker configuration)
+USE_DOCKER_OPENFACE = True
+OPENFACE_DOCKER_IMAGE = "algebr/openface:latest"
 
 TARGET_FPS          = GlobalConfig.FPS
 INFERENCE_SIZE      = 480
@@ -139,8 +139,12 @@ def expand_bbox(x1, y1, x2, y2, frame_h, frame_w, expand=EXPAND_RATIO):
 def setup_db():
     conn = sqlite3.connect(IdentityConfig.DB_PATH)
     cursor = conn.cursor()
+    
+    # Reset table since this script produces a complete single output timeline
+    cursor.execute("DROP TABLE IF EXISTS id_assignments")
+    
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS id_assignments (
+        CREATE TABLE id_assignments (
             frame_id        INTEGER,
             track_id        INTEGER,
             persistent_id   TEXT,
@@ -198,12 +202,23 @@ class OpenFaceWorker(threading.Thread):
 
         batch_out_dir = os.path.join(self.openface_out_dir, f"batch_{batch_id}")
         os.makedirs(batch_out_dir, exist_ok=True)
-        cmd = [OPENFACE_EXE, "-fdir", os.path.abspath(batch_dir), "-out_dir", 
-               os.path.abspath(batch_out_dir), "-aus", "-gaze", "-multi_view", "1"]
+        
+        abs_batch = os.path.abspath(batch_dir)
+        abs_out = os.path.abspath(batch_out_dir)
 
-        print(f"[OpenFace] Processing batch {batch_id} ({len(filenames)} crops)...")
+        cmd = [
+            "docker", "run", "--rm",
+            "--entrypoint", "/home/openface-build/build/bin/FaceLandmarkImg",
+            "-w", "/home/openface-build",
+            "-v", f"{abs_batch}:/in",
+            "-v", f"{abs_out}:/out",
+            OPENFACE_DOCKER_IMAGE,
+            "-fdir", "/in", "-out_dir", "/out", "-aus", "-gaze", "-multi_view", "1"
+        ]
+
+        print(f"[OpenFace] Processing batch {batch_id} ({len(filenames)} crops) via Docker...")
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, cwd=OPENFACE_DIR, timeout=300)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
             if result.returncode != 0:
                 print(f"[OpenFace] Batch {batch_id} warning: exit code {result.returncode}")
                 print(f"[OpenFace Error Log]:\n{result.stderr}\n{result.stdout}")
@@ -297,220 +312,7 @@ def merge_openface_outputs(openface_out_dir, au_csv, gaze_csv):
     print(f"[OpenFace] Merged {len(au_rows)} AU and Gaze rows (with injected identities)")
 
 # ──────────────────────────────────────────────
-# PROCESS A SINGLE VIDEO (fully independent)
-# ──────────────────────────────────────────────
-def process_single_video(
-    video_path, context, pose_model, face_det_model, sixd_model,
-    id_resolver, device, openface_available,
-    body_output, head_pose_output, au_output, gaze_output
-):
-    """Process one video with completely fresh tracker state and separate output files."""
-    print(f"\n{'='*60}")
-    print(f"  Processing: {context}")
-    print(f"  Source: {video_path}")
-    print(f"{'='*60}")
-
-    cap = cv2.VideoCapture(video_path)
-    if not cap.isOpened():
-        print(f"[ERROR] Cannot open video: {video_path}")
-        return
-    video_fps = cap.get(cv2.CAP_PROP_FPS)
-    frame_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    frame_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    cap.release()
-
-    if video_fps <= 0:
-        print(f"[ERROR] Invalid FPS for {video_path}")
-        return
-
-    frame_stride = max(1, int(round(video_fps / TARGET_FPS)))
-    print(f"[INFO] Video FPS: {video_fps:.1f}, stride: {frame_stride}, estimated output frames: ~{total_frames // frame_stride}")
-
-    # ── Fresh per-video directories ──
-    face_crops_dir = f"{FACE_CROPS_DIR}_{context.replace(' ', '_')}"
-    openface_out_dir = f"{OPENFACE_OUT_DIR}_{context.replace(' ', '_')}"
-    if os.path.exists(face_crops_dir): shutil.rmtree(face_crops_dir, ignore_errors=True)
-    if os.path.exists(openface_out_dir): shutil.rmtree(openface_out_dir, ignore_errors=True)
-    os.makedirs(face_crops_dir, exist_ok=True)
-    os.makedirs(openface_out_dir, exist_ok=True)
-
-    # ── Fresh per-video SQLite table ──
-    db_conn, db_cursor = setup_db()
-
-    # ── Fresh per-video output CSV files ──
-    body_csv_file      = open(body_output, "w", newline="", encoding="utf-8")
-    head_pose_csv_file = open(head_pose_output, "w", newline="", encoding="utf-8")
-    body_writer      = csv.writer(body_csv_file)
-    head_pose_writer = csv.writer(head_pose_csv_file)
-
-    body_writer.writerow([
-        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method", "context",
-        "landmark_idx", "x", "y", "visibility", "bbox_x1", "bbox_y1", "bbox_x2", "bbox_y2"
-    ])
-    head_pose_writer.writerow([
-        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method", "context", "pitch", "yaw", "roll"
-    ])
-
-    # ── Fresh OpenFace worker for this video ──
-    of_worker = None
-    if openface_available:
-        of_worker = OpenFaceWorker(face_crops_dir, openface_out_dir)
-        of_worker.start()
-
-    # ── Fresh pending buffer ──
-    pending_buffer = PendingOutputBuffer(limit=IdentityConfig.HOLD_FRAMES)
-
-    # ── Reset identity resolver's per-track caches (keep enrolled DB) ──
-    id_resolver.track_cache.clear()
-    id_resolver.voter = __import__('identity_voter').IdentityVoter(
-        IdentityConfig.VOTE_WINDOW, IdentityConfig.VOTE_SUPERMAJORITY
-    )
-    id_resolver.holding_buffer = __import__('holding_buffer').HoldingBuffer(
-        IdentityConfig.HOLD_FRAMES, IdentityConfig.IOU_RESURRECT_THRESHOLD
-    )
-    id_resolver.active_tracks = set()
-    if hasattr(id_resolver, '_last_locations'):
-        id_resolver._last_locations = {}
-
-    # ── Reset ByteTrack by creating a fresh tracker call ──
-    _dummy = np.zeros((100, 100, 3), dtype=np.uint8)
-    pose_model.track(source=_dummy, tracker="bytetrack.yaml", persist=False, verbose=False)
-
-    # ── Process frames ──
-    cap = cv2.VideoCapture(video_path)
-    frame_id = 0
-    processed_frames = 0
-    vid_start = time.time()
-
-    try:
-        while True:
-            ret, frame = cap.read()
-            if not ret:
-                break
-
-            if frame_id % frame_stride != 0:
-                frame_id += 1
-                continue
-
-            results = pose_model.track(
-                source=frame, tracker="bytetrack.yaml", persist=True,
-                conf=0.25, iou=0.5, classes=[0], imgsz=INFERENCE_SIZE, verbose=False
-            )
-            boxes = results[0].boxes
-            keypoints_data = results[0].keypoints
-
-            if boxes is None or len(boxes) == 0 or boxes.id is None:
-                frame_id += 1
-                continue
-
-            xyxy_list = boxes.xyxy.cpu().numpy().astype(int)
-            raw_track_ids = boxes.id.cpu().numpy().astype(int)
-            all_kpts = keypoints_data.data.cpu().numpy() if (keypoints_data and keypoints_data.data is not None) else None
-
-            # LAYER 5: Resurrection Hook
-            current_track_data = {t: {"bbox": b} for t, b in zip(raw_track_ids, xyxy_list)}
-            resurrected_map = id_resolver.update_frame(frame_id, current_track_data)
-            mapped_track_ids = [resurrected_map.get(t, t) for t in raw_track_ids]
-
-            for person_idx, (bbox, tid) in enumerate(zip(xyxy_list, mapped_track_ids)):
-                x1, y1, x2, y2 = bbox
-
-                # BODY KPT BUFFERING
-                if all_kpts is not None and person_idx < len(all_kpts):
-                    kpts = all_kpts[person_idx]
-                    for lm_idx in range(kpts.shape[0]):
-                        row = [frame_id, tid, None, None, None, context, lm_idx,
-                               f"{kpts[lm_idx, 0]:.4f}", f"{kpts[lm_idx, 1]:.4f}", f"{kpts[lm_idx, 2]:.4f}",
-                               x1, y1, x2, y2]
-                        pending_buffer.add(tid, 'body', row)
-                else:
-                    pending_buffer.add(tid, 'body', [frame_id, tid, None, None, None, context,
-                                                      None, None, None, None, x1, y1, x2, y2])
-
-                # BODY & FACE CROPS
-                cx1, cy1, cx2, cy2 = expand_bbox(x1, y1, x2, y2, frame_h, frame_w)
-                crop_bgr = frame[cy1:cy2, cx1:cx2]
-                face_crop_bgr = None
-                p_val, y_val, r_val = None, None, None
-
-                if crop_bgr.size > 0:
-                    try:
-                        face_results = face_det_model(crop_bgr, verbose=False)
-                        face_boxes = face_results[0].boxes if len(face_results) > 0 else None
-
-                        if face_boxes is not None and len(face_boxes) > 0:
-                            confidences = face_boxes.conf.cpu().numpy()
-                            max_conf_idx = np.argmax(confidences)
-                            if confidences[max_conf_idx] > 0.5:
-                                fx1, fy1, fx2, fy2 = face_boxes.xyxy.cpu().numpy()[max_conf_idx].astype(int)
-                                fw, fh = fx2 - fx1, fy2 - fy1
-                                cf1, cf2 = max(0, int(fx1 - fw*0.25)), max(0, int(fy1 - fh*0.25))
-                                cf3, cf4 = min(crop_bgr.shape[1], int(fx2 + fw*0.25)), min(crop_bgr.shape[0], int(fy2 + fh*0.25))
-                                face_crop_bgr = crop_bgr[cf2:cf4, cf1:cf3]
-
-                                if face_crop_bgr.shape[0] >= 10 and face_crop_bgr.shape[1] >= 10:
-                                    face_crop_path = os.path.join(face_crops_dir, f"frame_{frame_id:06d}_track_{tid}.jpg")
-                                    cv2.imwrite(face_crop_path, face_crop_bgr)
-                                    if of_worker: of_worker.add_crop(f"frame_{frame_id:06d}_track_{tid}.jpg")
-
-                                    pitch, yaw, roll = sixd_model.predict(face_crop_bgr)
-                                    p_val, y_val, r_val = float(np.ravel(pitch)[0]), float(np.ravel(yaw)[0]), float(np.ravel(roll)[0])
-                    except Exception:
-                        pass
-
-                # HEAD POSE BUFFERING
-                if p_val is not None:
-                    pending_buffer.add(tid, 'head', [frame_id, tid, None, None, None, context,
-                                                      f"{p_val:.4f}", f"{y_val:.4f}", f"{r_val:.4f}"])
-                else:
-                    pending_buffer.add(tid, 'head', [frame_id, tid, None, None, None, context,
-                                                      None, None, None])
-
-                # CORE IDENTITY RESOLUTION
-                pers_id, conf, method = id_resolver.resolve_person(tid, face_crop_bgr, crop_bgr)
-
-                db_cursor.execute(
-                    "INSERT OR REPLACE INTO id_assignments (frame_id, track_id, persistent_id, id_confidence, method, context) VALUES (?, ?, ?, ?, ?, ?)",
-                    (int(frame_id), int(tid), pers_id, float(conf), method, context)
-                )
-
-                if pers_id != "unknown":
-                    pending_buffer.flush(tid, pers_id, conf, method, body_writer, head_pose_writer)
-
-            db_conn.commit()
-            pending_buffer.force_flush_stale(body_writer, head_pose_writer)
-
-            processed_frames += 1
-            if processed_frames % 50 == 0:
-                body_csv_file.flush()
-                head_pose_csv_file.flush()
-                print(f"[INFO] [{context}] Processed {processed_frames} frames...", end='\r')
-
-            frame_id += 1
-
-    except KeyboardInterrupt:
-        print(f"\n[INFO] Interrupted by user during {context}.")
-
-    finally:
-        cap.release()
-        pending_buffer.force_flush_all(body_writer, head_pose_writer)
-        body_csv_file.close()
-        head_pose_csv_file.close()
-        db_conn.close()
-
-        print(f"\n[INFO] [{context}] Done. {processed_frames} frames extracted.")
-        if of_worker:
-            of_worker.flush_and_stop()
-            print(f"[INFO] [{context}] Merging OpenFace outputs...")
-            merge_openface_outputs(openface_out_dir, au_output, gaze_output)
-
-        vid_elapsed = time.time() - vid_start
-        print(f"[INFO] [{context}] Video time: {vid_elapsed/60:.2f} mins")
-
-
-# ──────────────────────────────────────────────
-# MAIN — orchestrates per-video execution
+# MAIN — orchestrates continuous extraction
 # ──────────────────────────────────────────────
 def main():
     start_time = time.time()
@@ -531,9 +333,12 @@ def main():
     print("[INFO] Initializing IdentityResolver...")
     id_resolver = IdentityResolver()
 
-    openface_available = os.path.isfile(OPENFACE_EXE)
-    if not openface_available:
-        print("[WARN] OpenFace not found. AU/Gaze extraction will be skipped.")
+    try:
+        subprocess.run(["docker", "info"], capture_output=True, check=True)
+        openface_available = True
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        openface_available = False
+        print("[WARN] Docker daemon not found or running. AU/Gaze extraction will be skipped.")
 
     # ── Discover and order videos ──
     video_files = []
@@ -558,36 +363,212 @@ def main():
     for i, vf in enumerate(video_files):
         print(f"  {i+1}. {os.path.basename(vf)}")
 
-    # ── Process each video independently ──
-    for video_path in video_files:
-        context = os.path.splitext(os.path.basename(video_path))[0]
-        safe_ctx = context.replace(" ", "_")
+    # ── Prepare Global Directories & Output Files ──
+    if os.path.exists(FACE_CROPS_DIR): shutil.rmtree(FACE_CROPS_DIR, ignore_errors=True)
+    if os.path.exists(OPENFACE_OUT_DIR): shutil.rmtree(OPENFACE_OUT_DIR, ignore_errors=True)
+    os.makedirs(FACE_CROPS_DIR, exist_ok=True)
+    os.makedirs(OPENFACE_OUT_DIR, exist_ok=True)
 
-        # Per-video output file names
-        body_out = f"raw_body_multi_{safe_ctx}.csv"
-        head_out = f"raw_head_pose_multi_{safe_ctx}.csv"
-        au_out   = f"raw_action_units_multi_{safe_ctx}.csv"
-        gaze_out = f"raw_gaze_multi_{safe_ctx}.csv"
+    db_conn, db_cursor = setup_db()
 
-        process_single_video(
-            video_path=video_path,
-            context=context,
-            pose_model=pose_model,
-            face_det_model=face_det_model,
-            sixd_model=sixd_model,
-            id_resolver=id_resolver,
-            device=device,
-            openface_available=openface_available,
-            body_output=body_out,
-            head_pose_output=head_out,
-            au_output=au_out,
-            gaze_output=gaze_out,
-        )
+    body_csv_file      = open(BODY_OUTPUT, "w", newline="", encoding="utf-8")
+    head_pose_csv_file = open(HEAD_POSE_OUTPUT, "w", newline="", encoding="utf-8")
+    body_writer      = csv.writer(body_csv_file)
+    head_pose_writer = csv.writer(head_pose_csv_file)
 
-    elapsed = time.time() - start_time
-    print(f"\n{'='*60}")
-    print(f"  ALL VIDEOS COMPLETE — Total time: {elapsed/60:.2f} mins")
-    print(f"{'='*60}")
+    body_writer.writerow([
+        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method", "context",
+        "landmark_idx", "x", "y", "visibility", "bbox_x1", "bbox_y1", "bbox_x2", "bbox_y2"
+    ])
+    head_pose_writer.writerow([
+        "frame_id", "track_id", "persistent_id", "id_confidence", "id_method", "context", "pitch", "yaw", "roll"
+    ])
+
+    of_worker = None
+    if openface_available:
+        of_worker = OpenFaceWorker(FACE_CROPS_DIR, OPENFACE_OUT_DIR)
+        of_worker.start()
+
+    pending_buffer = PendingOutputBuffer(limit=IdentityConfig.HOLD_FRAMES)
+    
+    # Global state to carry over across video boundaries
+    global_frame_id = 0
+    _prev_centers = {}
+
+    try:
+        # ── Process each video continuously ──
+        for video_path in video_files:
+            context = os.path.splitext(os.path.basename(video_path))[0]
+            print(f"\n{'='*60}")
+            print(f"  Processing Continuous: {context}")
+            print(f"  Source: {video_path}")
+            print(f"{'='*60}")
+
+            cap = cv2.VideoCapture(video_path)
+            if not cap.isOpened():
+                print(f"[ERROR] Cannot open video: {video_path}")
+                continue
+                
+            video_fps = cap.get(cv2.CAP_PROP_FPS)
+            frame_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            frame_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            if video_fps <= 0:
+                print(f"[ERROR] Invalid FPS for {video_path}")
+                cap.release()
+                continue
+
+            frame_stride = max(1, int(round(video_fps / TARGET_FPS)))
+            frame_diagonal = (frame_w**2 + frame_h**2) ** 0.5
+            
+            local_frame_id = 0
+            processed_frames = 0
+            vid_start = time.time()
+
+            while True:
+                ret, frame = cap.read()
+                if not ret:
+                    break
+
+                if local_frame_id % frame_stride != 0:
+                    local_frame_id += 1
+                    continue
+
+                # Note: We DO NOT reset BoT-SORT predictor here. It naturally follows over.
+                results = pose_model.track(
+                    source=frame, tracker="botsort.yaml", persist=True,
+                    conf=0.25, iou=0.5, classes=[0], imgsz=INFERENCE_SIZE, verbose=False
+                )
+                boxes = results[0].boxes
+                keypoints_data = results[0].keypoints
+
+                if boxes is None or len(boxes) == 0 or boxes.id is None:
+                    local_frame_id += 1
+                    global_frame_id += 1
+                    continue
+
+                xyxy_list = boxes.xyxy.cpu().numpy().astype(int)
+                raw_track_ids = boxes.id.cpu().numpy().astype(int)
+                all_kpts = keypoints_data.data.cpu().numpy() if (keypoints_data and keypoints_data.data is not None) else None
+
+                # Compute velocity and prepare track data
+                current_track_data = {}
+                for bbox, tid in zip(xyxy_list, raw_track_ids):
+                    cx = (bbox[0] + bbox[2]) / 2
+                    cy = (bbox[1] + bbox[3]) / 2
+                    vx, vy = 0.0, 0.0
+                    if tid in _prev_centers:
+                        pcx, pcy = _prev_centers[tid]
+                        vx, vy = cx - pcx, cy - pcy
+                    _prev_centers[tid] = (cx, cy)
+                    current_track_data[tid] = {"bbox": bbox, "velocity_xy": (vx, vy)}
+
+                # LAYER 5: Resurrection Hook
+                resurrected_map = id_resolver.update_frame(global_frame_id, current_track_data)
+                mapped_track_ids = [resurrected_map.get(t, t) for t in raw_track_ids]
+
+                for person_idx, (bbox, tid) in enumerate(zip(xyxy_list, mapped_track_ids)):
+                    x1, y1, x2, y2 = bbox
+
+                    # BODY KPT BUFFERING
+                    if all_kpts is not None and person_idx < len(all_kpts):
+                        kpts = all_kpts[person_idx]
+                        for lm_idx in range(kpts.shape[0]):
+                            row = [global_frame_id, tid, None, None, None, context, lm_idx,
+                                   f"{kpts[lm_idx, 0]:.4f}", f"{kpts[lm_idx, 1]:.4f}", f"{kpts[lm_idx, 2]:.4f}",
+                                   x1, y1, x2, y2]
+                            pending_buffer.add(tid, 'body', row)
+                    else:
+                        pending_buffer.add(tid, 'body', [global_frame_id, tid, None, None, None, context,
+                                                          None, None, None, None, x1, y1, x2, y2])
+
+                    # BODY & FACE CROPS
+                    cx1, cy1, cx2, cy2 = expand_bbox(x1, y1, x2, y2, frame_h, frame_w)
+                    crop_bgr = frame[cy1:cy2, cx1:cx2]
+                    face_crop_bgr = None
+                    p_val, y_val, r_val = None, None, None
+
+                    if crop_bgr.size > 0:
+                        try:
+                            face_results = face_det_model(crop_bgr, verbose=False)
+                            face_boxes = face_results[0].boxes if len(face_results) > 0 else None
+
+                            if face_boxes is not None and len(face_boxes) > 0:
+                                confidences = face_boxes.conf.cpu().numpy()
+                                max_conf_idx = np.argmax(confidences)
+                                if confidences[max_conf_idx] > 0.5:
+                                    fx1, fy1, fx2, fy2 = face_boxes.xyxy.cpu().numpy()[max_conf_idx].astype(int)
+                                    fw, fh = fx2 - fx1, fy2 - fy1
+                                    cf1, cf2 = max(0, int(fx1 - fw*0.25)), max(0, int(fy1 - fh*0.25))
+                                    cf3, cf4 = min(crop_bgr.shape[1], int(fx2 + fw*0.25)), min(crop_bgr.shape[0], int(fy2 + fh*0.25))
+                                    face_crop_bgr = crop_bgr[cf2:cf4, cf1:cf3]
+
+                                    if face_crop_bgr.shape[0] >= 10 and face_crop_bgr.shape[1] >= 10:
+                                        face_crop_path = os.path.join(FACE_CROPS_DIR, f"frame_{global_frame_id:06d}_track_{tid}.jpg")
+                                        cv2.imwrite(face_crop_path, face_crop_bgr)
+                                        if of_worker: of_worker.add_crop(f"frame_{global_frame_id:06d}_track_{tid}.jpg")
+
+                                        pitch, yaw, roll = sixd_model.predict(face_crop_bgr)
+                                        p_val, y_val, r_val = float(np.ravel(pitch)[0]), float(np.ravel(yaw)[0]), float(np.ravel(roll)[0])
+                        except Exception:
+                            pass
+
+                    # HEAD POSE BUFFERING
+                    if p_val is not None:
+                        pending_buffer.add(tid, 'head', [global_frame_id, tid, None, None, None, context,
+                                                          f"{p_val:.4f}", f"{y_val:.4f}", f"{r_val:.4f}"])
+                    else:
+                        pending_buffer.add(tid, 'head', [global_frame_id, tid, None, None, None, context,
+                                                          None, None, None])
+
+                    # CORE IDENTITY RESOLUTION
+                    pers_id, conf, method = id_resolver.resolve_person(
+                        tid, global_frame_id, face_crop_bgr, bbox, frame_diagonal
+                    )
+
+                    db_cursor.execute(
+                        "INSERT OR REPLACE INTO id_assignments (frame_id, track_id, persistent_id, id_confidence, method, context) VALUES (?, ?, ?, ?, ?, ?)",
+                        (int(global_frame_id), int(tid), pers_id, float(conf), method, context)
+                    )
+
+                    if pers_id != "unknown":
+                        pending_buffer.flush(tid, pers_id, conf, method, body_writer, head_pose_writer)
+
+                db_conn.commit()
+                pending_buffer.force_flush_stale(body_writer, head_pose_writer)
+
+                processed_frames += 1
+                if processed_frames % 50 == 0:
+                    body_csv_file.flush()
+                    head_pose_csv_file.flush()
+                    print(f"[INFO] [{context}] Processed {processed_frames} local frames (Global: {global_frame_id})...", end='\r')
+
+                local_frame_id += 1
+                global_frame_id += 1
+
+            cap.release()
+            vid_elapsed = time.time() - vid_start
+            print(f"\n[INFO] [{context}] Video complete. Local frames: {processed_frames}, Global ID at: {global_frame_id}. Video time: {vid_elapsed/60:.2f} mins")
+
+    except KeyboardInterrupt:
+        print(f"\n[INFO] Interrupted by user.")
+
+    finally:
+        pending_buffer.force_flush_all(body_writer, head_pose_writer)
+        body_csv_file.close()
+        head_pose_csv_file.close()
+        db_conn.close()
+
+        print(f"\n{'='*60}")
+        print(f"[INFO] All videos extracted! Total global frames elapsed: {global_frame_id}")
+        
+        if of_worker:
+            of_worker.flush_and_stop()
+            print(f"[INFO] Merging global OpenFace outputs into {AU_OUTPUT} and {GAZE_OUTPUT}...")
+            merge_openface_outputs(OPENFACE_OUT_DIR, AU_OUTPUT, GAZE_OUTPUT)
+
+        elapsed = time.time() - start_time
+        print(f"PIPELINE COMPLETE — Total time: {elapsed/60:.2f} mins")
+        print(f"{'='*60}")
 
 if __name__ == "__main__":
     main()

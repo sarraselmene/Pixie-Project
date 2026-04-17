@@ -16,33 +16,70 @@ def cosine_similarity(a, b):
     # Assumes a and b are L2-normalized
     return np.dot(a, b)
 
-class BodyReIDFallback:
+class SpatialContinuityFallback:
+    """
+    When face recognition fails, carry forward the last face-confirmed
+    identity IF the track is spatially continuous (hasn't teleported or
+    changed size dramatically). Uses NO appearance models.
+    """
     def __init__(self):
-        try:
-            from torchreid.utils import FeatureExtractor
-            # osnet_x0_25 is tiny and fast
-            self.extractor = FeatureExtractor(
-                model_name='osnet_x0_25',
-                model_path='', # auto-download
-                device='cuda' if __import__('torch').cuda.is_available() else 'cpu'
-            )
-            self.enabled = True
-            print("[INFO] OSNet initialized for Body Re-ID.")
-        except ImportError:
-            print("[WARN] torchreid not installed. Body Fallback disabled.")
-            print("[WARN] Clone https://github.com/KaiyangZhou/deep-person-reid and pip install")
-            self.enabled = False
+        # track_id -> {pers_id, confidence, last_bbox, frame_confirmed, velocity_xy}
+        self._confirmed_tracks = {}
 
-    def extract(self, img_bgr):
-        if not self.enabled or img_bgr is None or img_bgr.size == 0:
-            return None
-        # torchreid expects list of RGB images
-        img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-        features = self.extractor([img_rgb])
-        feat = features[0].cpu().numpy()
-        norm = np.linalg.norm(feat)
-        return feat / norm if norm > 0 else feat
+    def register_face_confirmed(self, track_id, pers_id, confidence, bbox, frame_idx):
+        prev = self._confirmed_tracks.get(track_id)
+        velocity = (0.0, 0.0)
+        if prev:
+            cx_prev = (prev["last_bbox"][0] + prev["last_bbox"][2]) / 2
+            cy_prev = (prev["last_bbox"][1] + prev["last_bbox"][3]) / 2
+            cx_curr = (bbox[0] + bbox[2]) / 2
+            cy_curr = (bbox[1] + bbox[3]) / 2
+            frames_passed = max(1, frame_idx - prev["frame_confirmed"])
+            velocity = ((cx_curr - cx_prev)/frames_passed, (cy_curr - cy_prev)/frames_passed)
 
+        self._confirmed_tracks[track_id] = {
+            "pers_id": pers_id,
+            "confidence": confidence,
+            "last_bbox": bbox,
+            "frame_confirmed": frame_idx,
+            "velocity_xy": velocity,
+        }
+
+    def check_continuity(self, track_id, current_bbox, current_frame, frame_diagonal):
+        """
+        Returns (pers_id, confidence, "continuity") or ("unknown", 0.0, "none").
+        """
+        if track_id not in self._confirmed_tracks:
+            return "unknown", 0.0, "none"
+
+        info = self._confirmed_tracks[track_id]
+        frames_since = current_frame - info["frame_confirmed"]
+
+        # Predict where they should be (linear velocity extrapolation)
+        vx, vy = info["velocity_xy"]
+        pred_cx = (info["last_bbox"][0] + info["last_bbox"][2]) / 2 + vx * frames_since
+        pred_cy = (info["last_bbox"][1] + info["last_bbox"][3]) / 2 + vy * frames_since
+
+        curr_cx = (current_bbox[0] + current_bbox[2]) / 2
+        curr_cy = (current_bbox[1] + current_bbox[3]) / 2
+
+        # Position jump check (vs frame diagonal)
+        dist = ((curr_cx - pred_cx)**2 + (curr_cy - pred_cy)**2) ** 0.5
+        if dist / frame_diagonal > IdentityConfig.CONTINUITY_MAX_JUMP_RATIO:
+            return "unknown", 0.0, "none"  # Teleport detected
+
+        # Size change check
+        prev_area = (info["last_bbox"][2]-info["last_bbox"][0]) * (info["last_bbox"][3]-info["last_bbox"][1])
+        curr_area = (current_bbox[2]-current_bbox[0]) * (current_bbox[3]-current_bbox[1])
+        if prev_area > 0 and abs(curr_area - prev_area) / prev_area > IdentityConfig.CONTINUITY_MAX_SIZE_CHANGE:
+            return "unknown", 0.0, "none"  # Size changed too much
+
+        # Decayed confidence
+        conf = max(0.0, info["confidence"] - IdentityConfig.CONTINUITY_DECAY_PER_FRAME * frames_since)
+        if conf < IdentityConfig.CONTINUITY_MIN_CONFIDENCE:
+            return "unknown", 0.0, "none"  # Identity expired
+
+        return info["pers_id"], conf, "continuity"
 
 class IdentityResolver:
     """
@@ -60,7 +97,7 @@ class IdentityResolver:
         else:
             self.face_app = None
             
-        self.body_reid = BodyReIDFallback()
+        self.continuity_fallback = SpatialContinuityFallback()
         
         # Layers
         self.voter = IdentityVoter(IdentityConfig.VOTE_WINDOW, IdentityConfig.VOTE_SUPERMAJORITY)
@@ -68,9 +105,6 @@ class IdentityResolver:
         
         # Layer 4 Cache: dict[track_id] -> dict(persistent_id, confidence, frames_since_check, method)
         self.track_cache = {}
-        
-        # Layer 2 Body Cache: dict[persistent_id] -> 512d embedding
-        self.body_cache = {}
         
         # Keep track of active tracks for conflict resolution
         self.active_tracks = set()
@@ -89,21 +123,8 @@ class IdentityResolver:
         return db
 
     def update_frame(self, current_frame_idx, current_track_data):
-        """
-        Called once per frame with a dict of {track_id: {"bbox": [x1,y1,x2,y2]}}.
-        Handles Layer 5 resurrection and prunes dead tracks.
-        """
         active_tids = set(current_track_data.keys())
         
-        # 1. Update Holding Buffer with last frame's state
-        previous_state = {}
-        for tid in self.active_tracks:
-            # We need the previous bbox coords here.
-            pass # We'll handle this in a simpler manner via the loop below
-            
-        # Refreshed logic: We just pass the current tracks. 
-        # Actually, let's just make the user pass the disappearances explicitly or compute it here.
-        # For simplicity, let's manage tracking state internally.
         if not hasattr(self, '_last_locations'):
             self._last_locations = {}
             
@@ -113,73 +134,74 @@ class IdentityResolver:
             current_frame_idx
         )
         
-        # 2. Check for resurrections on NEW tracks
-        resurrected_map = {} # new_tid -> old_tid
+        resurrected_map = {} 
         for tid in active_tids:
             if tid not in self._last_locations and tid not in self.track_cache:
-                # This is a brand new track. Layer 5 Check!
                 bbox = current_track_data[tid]["bbox"]
-                old_tid = self.holding_buffer.check_resurrection(bbox)
+                old_tid = self.holding_buffer.check_resurrection(bbox, current_frame_idx)
                 if old_tid is not None:
                     resurrected_map[tid] = old_tid
                     print(f"[ID-RESOLVER] Resurrected track {old_tid} (was new {tid})")
         
-        # Apply resurrections
         for new_tid, old_tid in resurrected_map.items():
             self.voter.resurrect_track(old_tid, new_tid)
             if old_tid in self.track_cache:
                 self.track_cache[new_tid] = self.track_cache.pop(old_tid)
-            # Re-map the current data to the resurrected ID!
+            if old_tid in self.continuity_fallback._confirmed_tracks:
+                self.continuity_fallback._confirmed_tracks[new_tid] = self.continuity_fallback._confirmed_tracks.pop(old_tid)
             current_track_data[old_tid] = current_track_data.pop(new_tid)
             
-        # Update locations for next frame
         active_tids = set(current_track_data.keys())
         self._last_locations = {t: current_track_data[t] for t in active_tids}
         self.active_tracks = active_tids
         
-        # Prune caches for truly dead tracks
         for tid in list(self.track_cache.keys()):
             if tid not in active_tids and tid not in self.holding_buffer.disappeared_tracks:
                 del self.track_cache[tid]
                 self.voter.remove_track(tid)
+                if tid in self.continuity_fallback._confirmed_tracks:
+                    del self.continuity_fallback._confirmed_tracks[tid]
 
         return resurrected_map
 
-    def resolve_person(self, track_id, face_crop_bgr, body_crop_bgr):
-        """
-        Process a single person crop. Returns (persistent_id, confidence, method).
-        """
-        # ==========================
+    def _check_conflict(self, winning_track_id, official_id, confidence):
+        if official_id == "unknown":
+            return "unknown", 0.0, "none"
+        for tid, cache in self.track_cache.items():
+            if tid == winning_track_id:
+                continue
+            if self.voter.resolve_identity(tid) == official_id:
+                # Conflict! Keep the higher confidence one.
+                if cache.get("confidence", 0) > confidence:
+                    return "unknown", 0.0, "conflict"
+        return official_id, confidence, None
+
+    def resolve_person(self, track_id, current_frame_idx, face_crop_bgr, full_bbox, frame_diagonal):
         # LAYER 4: SPEED CACHE
-        # ==========================
         if track_id in self.track_cache:
             cache_info = self.track_cache[track_id]
             if cache_info["frames_since_check"] < IdentityConfig.CACHE_REFRESH_FRAMES:
-                # Use cache. Decay confidence.
                 cache_info["frames_since_check"] += 1
                 new_conf = max(0.0, cache_info["confidence"] - IdentityConfig.CONFIDENCE_DECAY_PER_FRAME)
                 cache_info["confidence"] = new_conf
                 
-                # We return the VOTED supermajority ID, not the raw AI guess.
                 official_id = self.voter.resolve_identity(track_id)
+                official_id, new_conf, conf_meth = self._check_conflict(track_id, official_id, new_conf)
+                if conf_meth == "conflict":
+                    return official_id, new_conf, conf_meth
                 return official_id, new_conf, "cache"
 
-        # ==========================
-        # LAYER 1 & 2: DEEP AI
-        # ==========================
+        # LAYER 1: Face
         best_id = "unknown"
         best_conf = 0.0
         method = "face"
-
-        # Try Layer 1: Face
         face_found = False
+        
         if self.face_app and face_crop_bgr is not None and face_crop_bgr.size > 0:
             faces = self.face_app.get(face_crop_bgr)
             if faces:
                 face = max(faces, key=lambda f: (f.bbox[2]-f.bbox[0]) * (f.bbox[3]-f.bbox[1]))
                 emb = face.normed_embedding
-                
-                # Compare vs DB
                 for pid, db_emb in self.identities_db.items():
                     sim = cosine_similarity(emb, db_emb)
                     if sim > best_conf:
@@ -189,44 +211,30 @@ class IdentityResolver:
                 if best_conf >= IdentityConfig.FACE_MATCH_THRESH:
                     face_found = True
 
-        # Try Layer 2: Body Fallback if Face failed
-        if not face_found and body_crop_bgr is not None:
-            feat = self.body_reid.extract(body_crop_bgr)
-            if feat is not None:
-                method = "body"
-                for pid, cached_feat in self.body_cache.items():
-                    sim = cosine_similarity(feat, cached_feat)
-                    if sim > best_conf:
-                        best_conf = sim
-                        best_id = pid
-                        
-                best_conf = min(best_conf, IdentityConfig.BODY_CONFIDENCE_CAP)
-                if best_conf < IdentityConfig.BODY_MATCH_THRESH:
-                    best_id = "unknown"
+        # LAYER 2: Spatial Continuity Fallback if Face failed
+        if not face_found:
+            best_id, best_conf, method = self.continuity_fallback.check_continuity(
+                track_id, full_bbox, current_frame_idx, frame_diagonal
+            )
 
-        # ==========================
         # LAYER 3: VOTING & CONFLICT
-        # ==========================
-        # Submit to vote window
         official_id = self.voter.add_vote(track_id, best_id)
         
-        # Update body cache if face recognition was successful and official id matches
+        # Register confirmed faces into the spatial fallback
         if face_found and official_id == best_id and official_id != "unknown":
-            feat = self.body_reid.extract(body_crop_bgr)
-            if feat is not None:
-                # Update body cache with fresh clothing
-                self.body_cache[official_id] = feat
+            self.continuity_fallback.register_face_confirmed(
+                track_id, official_id, float(best_conf), full_bbox, current_frame_idx
+            )
 
-        # Conflict Check
-        # (Simplified: if another track already has this official_id, we should do conflict resolution.
-        # But IdentityVoter and local tracks usually handle this by maintaining separation.
-        # A full conflict check would verify active_identity against other tracks.)
-
-        # Update Layer 4 cache for next frames
         self.track_cache[track_id] = {
             "confidence": float(best_conf),
             "frames_since_check": 0,
             "method": method
         }
+
+        # Conflict Check
+        official_id, best_conf, conflict = self._check_conflict(track_id, official_id, best_conf)
+        if conflict == "conflict":
+            method = "conflict"
 
         return official_id, best_conf, method

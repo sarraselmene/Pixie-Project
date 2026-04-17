@@ -367,9 +367,9 @@ def process_single_video(
     if hasattr(id_resolver, '_last_locations'):
         id_resolver._last_locations = {}
 
-    # ── Reset ByteTrack by creating a fresh tracker call ──
+    # ── Reset BoT-SORT by creating a fresh tracker call ──
     _dummy = np.zeros((100, 100, 3), dtype=np.uint8)
-    pose_model.track(source=_dummy, tracker="bytetrack.yaml", persist=False, verbose=False)
+    pose_model.track(source=_dummy, tracker="botsort.yaml", persist=False, verbose=False)
 
     # ── Process frames ──
     cap = cv2.VideoCapture(video_path)
@@ -388,7 +388,7 @@ def process_single_video(
                 continue
 
             results = pose_model.track(
-                source=frame, tracker="bytetrack.yaml", persist=True,
+                source=frame, tracker="botsort.yaml", persist=True,
                 conf=0.25, iou=0.5, classes=[0], imgsz=INFERENCE_SIZE, verbose=False
             )
             boxes = results[0].boxes

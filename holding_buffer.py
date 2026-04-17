@@ -44,7 +44,8 @@ class HoldingBuffer:
                 # They just disappeared, add to buffer
                 self.disappeared_tracks[tid] = {
                     "bbox": data["bbox"],
-                    "frame_disappeared": current_frame
+                    "frame_disappeared": current_frame,
+                    "velocity_xy": data.get("velocity_xy", (0.0, 0.0))
                 }
 
         # Prune old tracks
@@ -56,7 +57,7 @@ class HoldingBuffer:
         for tid in stale_tids:
             del self.disappeared_tracks[tid]
 
-    def check_resurrection(self, new_track_bbox):
+    def check_resurrection(self, new_track_bbox, current_frame):
         """
         Check if a newly spawned track's bbox overlaps recently disappeared tracks.
         Returns the original track_id if successful, else None.
@@ -65,7 +66,17 @@ class HoldingBuffer:
         best_tid = None
 
         for tid, info in self.disappeared_tracks.items():
-            iou = calculate_iou(new_track_bbox, info["bbox"])
+            frames_gone = current_frame - info["frame_disappeared"]
+            vx, vy = info.get("velocity_xy", (0.0, 0.0))
+
+            predicted_bbox = [
+                info["bbox"][0] + vx * frames_gone,
+                info["bbox"][1] + vy * frames_gone,
+                info["bbox"][2] + vx * frames_gone,
+                info["bbox"][3] + vy * frames_gone,
+            ]
+            
+            iou = calculate_iou(new_track_bbox, predicted_bbox)
             if iou > best_iou:
                 best_iou = iou
                 best_tid = tid
