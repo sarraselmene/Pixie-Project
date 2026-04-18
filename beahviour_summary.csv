@@ -1,0 +1,17 @@
+track_id,behaviour,start_frame,end_frame,duration_frames,confidence_avg
+1,unknown,0,2,3,0.0
+1,sitting,3,8,6,-0.6813
+1,standing,9,10,2,0.968
+1,hand_raised,11,58,48,1.0
+1,bouncing,59,135,77,0.3804
+1,bounding,136,158,23,0.7306
+1,bouncing,159,169,11,0.3758
+1,bouncing,182,307,126,0.446
+1,sitting,308,316,9,-0.2904
+1,bouncing,317,408,92,0.3987
+1,hand_raised,409,509,101,1.0
+1,bouncing,510,613,104,0.419
+1,standing,614,630,17,0.6985
+1,bouncing,631,664,34,0.4571
+1,bounding,665,688,24,0.7003
+1,bouncing,689,850,162,0.4437
