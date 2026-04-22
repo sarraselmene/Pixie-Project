@@ -1,0 +1,70 @@
+sarahselmene@sarahs-MacBook-Pro-2 Pixie % python train_lstm.py
+=================================================================
+  Pixie — BiLSTM Engagement Training
+=================================================================
+
+[1/6] Loading all_raw_clean_labels.csv …
+      108,000 rows  ·  3 students
+[2/6] Computing soft label …
+      mean=0.6586  std=0.1666  min=0.3279  max=0.9985
+        student_A: 0.7696
+        student_B: 0.4648
+        student_C: 0.7413
+
+[3/6] Splitting — train: ['student_A', 'student_B']  val: [student_C]
+      train rows: 72,000  val rows: 36,000
+
+[4/6] Preprocessing features …
+[Preprocessor] fit_transform → shape (72000, 26)  (num=4 bool=5 cat=17)
+[Preprocessor] Saved scaler → scaler.pkl
+[Preprocessor] Saved encoders → encoders.pkl
+
+[5/6] Building sliding-window datasets …
+[Dataset] 14380 windows  (window=54, stride=5)
+[Dataset] 7190 windows  (window=54, stride=5)
+
+[6/6] Training …
+      Device: mps
+
+[Trainer] PixieBiLSTM  params=176,322  device=mps
+[Trainer] Train batches=57  Val batches=29
+[Trainer] Epochs=50  LR=0.001  Patience=8
+
+  Ep   1/50  train[loss=0.00436 mae=0.0442 r²=0.876]  val[loss=0.00062 mae=0.0203 r²=0.210]  lr=1.00e-03  2.8s  ✓ saved
+  Ep   2/50  train[loss=0.00090 mae=0.0225 r²=0.975]  val[loss=0.00052 mae=0.0188 r²=0.338]  lr=1.00e-03  1.9s  ✓ saved
+  Ep   3/50  train[loss=0.00071 mae=0.0200 r²=0.980]  val[loss=0.00022 mae=0.0106 r²=0.723]  lr=1.00e-03  1.8s  ✓ saved
+  Ep   4/50  train[loss=0.00065 mae=0.0193 r²=0.981]  val[loss=0.00021 mae=0.0096 r²=0.739]  lr=1.00e-03  1.8s  ✓ saved
+  Ep   5/50  train[loss=0.00061 mae=0.0189 r²=0.983]  val[loss=0.00020 mae=0.0103 r²=0.752]  lr=1.00e-03  1.9s  ✓ saved
+  Ep   6/50  train[loss=0.00057 mae=0.0182 r²=0.984]  val[loss=0.00015 mae=0.0086 r²=0.812]  lr=1.00e-03  1.8s  ✓ saved
+  Ep   7/50  train[loss=0.00056 mae=0.0181 r²=0.984]  val[loss=0.00015 mae=0.0094 r²=0.809]  lr=1.00e-03  1.9s  (1/8)
+  Ep   8/50  train[loss=0.00055 mae=0.0179 r²=0.984]  val[loss=0.00015 mae=0.0097 r²=0.806]  lr=1.00e-03  1.9s  (2/8)
+  Ep   9/50  train[loss=0.00052 mae=0.0176 r²=0.985]  val[loss=0.00013 mae=0.0085 r²=0.841]  lr=1.00e-03  1.8s  ✓ saved
+  Ep  10/50  train[loss=0.00054 mae=0.0179 r²=0.985]  val[loss=0.00011 mae=0.0077 r²=0.862]  lr=1.00e-03  1.9s  ✓ saved
+  Ep  11/50  train[loss=0.00051 mae=0.0174 r²=0.986]  val[loss=0.00024 mae=0.0123 r²=0.701]  lr=1.00e-03  1.8s  (1/8)
+  Ep  12/50  train[loss=0.00050 mae=0.0173 r²=0.986]  val[loss=0.00009 mae=0.0072 r²=0.881]  lr=1.00e-03  1.8s  ✓ saved
+  Ep  13/50  train[loss=0.00051 mae=0.0174 r²=0.986]  val[loss=0.00010 mae=0.0080 r²=0.878]  lr=1.00e-03  2.0s  (1/8)
+  Ep  14/50  train[loss=0.00050 mae=0.0173 r²=0.986]  val[loss=0.00009 mae=0.0078 r²=0.887]  lr=1.00e-03  1.9s  ✓ saved
+  Ep  15/50  train[loss=0.00050 mae=0.0174 r²=0.986]  val[loss=0.00011 mae=0.0081 r²=0.862]  lr=1.00e-03  1.9s  (1/8)
+  Ep  16/50  train[loss=0.00048 mae=0.0171 r²=0.986]  val[loss=0.00009 mae=0.0080 r²=0.880]  lr=1.00e-03  1.9s  (2/8)
+  Ep  17/50  train[loss=0.00048 mae=0.0171 r²=0.986]  val[loss=0.00009 mae=0.0079 r²=0.883]  lr=1.00e-03  1.8s  (3/8)
+  Ep  18/50  train[loss=0.00047 mae=0.0169 r²=0.987]  val[loss=0.00005 mae=0.0057 r²=0.934]  lr=1.00e-03  1.8s  ✓ saved
+  Ep  19/50  train[loss=0.00046 mae=0.0167 r²=0.987]  val[loss=0.00007 mae=0.0065 r²=0.916]  lr=1.00e-03  1.8s  (1/8)
+  Ep  20/50  train[loss=0.00048 mae=0.0171 r²=0.986]  val[loss=0.00018 mae=0.0111 r²=0.773]  lr=1.00e-03  1.8s  (2/8)
+  Ep  21/50  train[loss=0.00049 mae=0.0174 r²=0.986]  val[loss=0.00010 mae=0.0082 r²=0.873]  lr=1.00e-03  1.8s  (3/8)
+  Ep  22/50  train[loss=0.00047 mae=0.0170 r²=0.987]  val[loss=0.00011 mae=0.0081 r²=0.857]  lr=5.00e-04  1.9s  (4/8)
+  Ep  23/50  train[loss=0.00044 mae=0.0164 r²=0.988]  val[loss=0.00008 mae=0.0069 r²=0.894]  lr=5.00e-04  1.8s  (5/8)
+  Ep  24/50  train[loss=0.00045 mae=0.0167 r²=0.987]  val[loss=0.00008 mae=0.0072 r²=0.893]  lr=5.00e-04  1.9s  (6/8)
+  Ep  25/50  train[loss=0.00045 mae=0.0165 r²=0.987]  val[loss=0.00008 mae=0.0068 r²=0.903]  lr=5.00e-04  2.0s  (7/8)
+  Ep  26/50  train[loss=0.00045 mae=0.0166 r²=0.987]  val[loss=0.00010 mae=0.0078 r²=0.873]  lr=2.50e-04  2.0s  (8/8)
+
+[Trainer] Early stopping at epoch 26.
+
+[Trainer] Best val_loss=0.00005  → pixie_lstm_v1.pth
+[Done] History → training_history.json
+
+── Final evaluation on student_C ─────────────────────────────
+  MAE = 0.0057
+  R²  = 0.9338
+
+  Saved:  pixie_lstm_v1.pth  ·  scaler.pkl  ·  encoders.pkl
+sarahselmene@sarahs-MacBook-Pro-2 Pixie % 
