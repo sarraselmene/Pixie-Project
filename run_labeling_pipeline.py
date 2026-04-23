@@ -1,36 +1,25 @@
 """
 run_labeling_pipeline.py
 ========================
-Runs the full downstream labeling pipeline for each per-video CSV output
-produced by recog_extract_raw.py.
+Runs the full downstream pipeline on the unified continuous CSV outputs
+produced by recog_extract_raw_docker.py.
 
-For each video context (e.g. "looking_to_board"), it runs:
-  1. label_head_pose.py
-  2. label_gaze.py
-  3. label_action_units.py  
-  4. body_gestures_labeling_ubonly.py
+Pipeline order:
+  0. preprocess_raw.py       — Signal smoothing, gating, interpolation
+  1. label_head_pose.py      — Head pose classification
+  2. label_gaze.py           — Gaze direction classification
+  3. label_action_units.py   — Facial expression labeling
+  4. body_gestures_labeling_ubonly.py — Body gesture labeling
 
 Usage:
   python run_labeling_pipeline.py
-  python run_labeling_pipeline.py --contexts looking_to_board lecture
+  python run_labeling_pipeline.py --skip-preprocess
 """
 
 import os
 import subprocess
 import sys
-import glob
 import argparse
-
-
-def discover_contexts():
-    """Find all per-video raw CSVs and extract context names."""
-    contexts = set()
-    for f in glob.glob("raw_head_pose_multi_*.csv"):
-        # raw_head_pose_multi_looking_to_board.csv -> looking_to_board
-        ctx = f.replace("raw_head_pose_multi_", "").replace(".csv", "")
-        contexts.add(ctx)
-    return sorted(contexts)
-
 
 def run_cmd(cmd, label):
     print(f"\n{'─'*50}")
@@ -42,30 +31,43 @@ def run_cmd(cmd, label):
         print(f"  [WARN] {label} exited with code {result.returncode}")
     return result.returncode
 
+def main():
+    parser = argparse.ArgumentParser(description="Run full labeling pipeline")
+    parser.add_argument("--skip-preprocess", action="store_true",
+                        help="Skip the preprocessing step (use raw CSVs directly)")
+    args = parser.parse_args()
 
-def process_context(ctx):
-    """Run full labeling pipeline for a single video context."""
     print(f"\n{'='*60}")
-    print(f"  LABELING PIPELINE: {ctx}")
+    print(f"  LABELING PIPELINE: GLOBAL CONTINUOUS TIMELINE")
     print(f"{'='*60}")
 
-    raw_head  = f"raw_head_pose_multi_{ctx}.csv"
-    raw_au    = f"raw_action_units_multi_{ctx}.csv"
-    raw_gaze  = f"raw_gaze_multi_{ctx}.csv"
-    raw_body  = f"raw_body_multi_{ctx}.csv"
+    # ── Step 0: Preprocess raw data ──
+    if not args.skip_preprocess:
+        run_cmd([sys.executable, "preprocess_raw.py"], "Preprocessing Raw Data")
+        # Use cleaned files as input
+        raw_head  = "cleaned_raw_head_pose_multi.csv"
+        raw_au    = "cleaned_raw_action_units_multi.csv"
+        raw_gaze  = "cleaned_raw_gaze_multi.csv"
+        raw_body  = "cleaned_raw_body_multi.csv"
+    else:
+        print("[INFO] Skipping preprocessing, using raw CSVs directly.")
+        raw_head  = "raw_head_pose_multi.csv"
+        raw_au    = "raw_action_units_multi.csv"
+        raw_gaze  = "raw_gaze_multi.csv"
+        raw_body  = "raw_body_multi.csv"
 
-    lab_head  = f"labeled_head_pose_multi_{ctx}.csv"
-    lab_gaze  = f"labeled_gaze_multi_{ctx}.csv"
-    lab_au    = f"labeled_action_units_multi_{ctx}.csv"
-    events    = f"collective_events_{ctx}.csv"
-    body_raw  = f"behaviour_raw_frames_ubonly_{ctx}.csv"
-    body_sum  = f"behaviour_summary_ubonly_{ctx}.csv"
+    lab_head  = "labeled_head_pose_multi.csv"
+    lab_gaze  = "labeled_gaze_multi.csv"
+    lab_au    = "labeled_action_units_multi.csv"
+    events    = "collective_events.csv"
+    body_raw  = "behaviour_raw_frames_hybrid.csv"
+    body_sum  = "behaviour_summary_hybrid.csv"
 
     # 1. Head Pose
     if os.path.exists(raw_head):
         run_cmd([sys.executable, "label_head_pose.py",
                  "--input", raw_head, "--output", lab_head],
-                f"Head Pose ({ctx})")
+                "Head Pose (Global)")
     else:
         print(f"[SKIP] {raw_head} not found")
 
@@ -75,7 +77,7 @@ def process_context(ctx):
                  "--input", raw_gaze,
                  "--head-pose", lab_head,
                  "--output", lab_gaze],
-                f"Gaze ({ctx})")
+                "Gaze (Global)")
     else:
         print(f"[SKIP] {raw_gaze} not found")
 
@@ -86,46 +88,29 @@ def process_context(ctx):
                  "--head-pose", lab_head,
                  "--output", lab_au,
                  "--events-output", events],
-                f"Action Units ({ctx})")
+                "Action Units (Global)")
     else:
         print(f"[SKIP] {raw_au} not found")
 
     # 4. Body Gestures (depends on labeled head pose)
     if os.path.exists(raw_body):
-        run_cmd([sys.executable, "body_gestures_labeling_ubonly.py",
+        run_cmd([sys.executable, "body_gestures_labeling_hybrid.py",
                  "--body", raw_body,
                  "--head-pose", lab_head,
                  "--raw-out", body_raw,
                  "--sum-out", body_sum],
-                f"Body Gestures ({ctx})")
+                "Body Gestures (Hybrid)")
     else:
         print(f"[SKIP] {raw_body} not found")
 
-
-def main():
-    parser = argparse.ArgumentParser(description="Run full labeling pipeline per video context")
-    parser.add_argument("--contexts", nargs="*", default=None,
-                        help="Specific contexts to process. If omitted, auto-discovers all.")
-    args = parser.parse_args()
-
-    if args.contexts:
-        contexts = args.contexts
-    else:
-        contexts = discover_contexts()
-
-    if not contexts:
-        print("[ERROR] No per-video raw CSVs found. Run recog_extract_raw.py first.")
-        return
-
-    print(f"[INFO] Found {len(contexts)} video context(s): {contexts}")
-
-    for ctx in contexts:
-        process_context(ctx)
-
     print(f"\n{'='*60}")
     print(f"  ALL LABELING COMPLETE")
+    print(f"  Output files:")
+    print(f"    {lab_head}")
+    print(f"    {lab_gaze}")
+    print(f"    {lab_au}")
+    print(f"    {body_raw} / {body_sum}")
     print(f"{'='*60}")
-
 
 if __name__ == "__main__":
     main()

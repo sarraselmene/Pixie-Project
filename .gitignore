@@ -11,7 +11,7 @@ openface_output*/
 enrollment/
 real_test/
 *.db
-*.csv
+
 
 models/
 *.onnx

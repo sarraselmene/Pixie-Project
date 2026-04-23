@@ -35,10 +35,7 @@ INPUT_SOURCE = "real_test"
 # Ordered list of videos to process (first video runs first).
 # The filename (without extension) becomes the "context" column value.
 VIDEO_ORDER = [
-    "looking to board",
-    "lecture",
-    "writing from board",
-    "teacher left",
+    "raw_data",
 ]
 
 BODY_OUTPUT      = "raw_body_multi.csv"
@@ -48,7 +45,7 @@ GAZE_OUTPUT      = "raw_gaze_multi.csv"
 FACE_CROPS_DIR   = "face_crops"
 OPENFACE_OUT_DIR = "openface_output"
 
-POSE_MODEL_PATH      = "yolov8n-pose.pt"
+POSE_MODEL_PATH      = "yolo11n-pose.pt"
 FACE_YOLO_MODEL_PATH = "yolov11m-face.pt"
 
 # OpenFace (Docker configuration)
@@ -394,6 +391,7 @@ def main():
     # Global state to carry over across video boundaries
     global_frame_id = 0
     _prev_centers = {}
+    debug_video = None
 
     try:
         # ── Process each video continuously ──
@@ -428,6 +426,10 @@ def main():
                 ret, frame = cap.read()
                 if not ret:
                     break
+                    
+                if debug_video is None:
+                    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+                    debug_video = cv2.VideoWriter('debug_output.mp4', fourcc, TARGET_FPS, (frame_w, frame_h))
 
                 if local_frame_id % frame_stride != 0:
                     local_frame_id += 1
@@ -465,6 +467,8 @@ def main():
                 # LAYER 5: Resurrection Hook
                 resurrected_map = id_resolver.update_frame(global_frame_id, current_track_data)
                 mapped_track_ids = [resurrected_map.get(t, t) for t in raw_track_ids]
+
+                debug_frame = frame.copy()
 
                 for person_idx, (bbox, tid) in enumerate(zip(xyxy_list, mapped_track_ids)):
                     x1, y1, x2, y2 = bbox
@@ -533,6 +537,24 @@ def main():
                     if pers_id != "unknown":
                         pending_buffer.flush(tid, pers_id, conf, method, body_writer, head_pose_writer)
 
+                    # ----- DEBUG DRAWING -----
+                    color = (0, 255, 0) if pers_id != "unknown" else (0, 0, 255)
+                    cv2.rectangle(debug_frame, (int(x1), int(y1)), (int(x2), int(y2)), color, 2)
+                    label = f"ID:{pers_id} ({conf:.2f}) [{method}]"
+                    cv2.putText(debug_frame, label, (int(x1), int(max(0, y1 - 10))), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+                    if p_val is not None:
+                        pose_label = f"P:{p_val:.1f} Y:{y_val:.1f} R:{r_val:.1f}"
+                        cv2.putText(debug_frame, pose_label, (int(x1), int(max(0, y1 - 25))), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 0), 1)
+
+                    if all_kpts is not None and person_idx < len(all_kpts):
+                        for kpt in all_kpts[person_idx]:
+                            kx, ky, kv = kpt
+                            if kv > 0.5:
+                                cv2.circle(debug_frame, (int(kx), int(ky)), 3, (0, 255, 255), -1)
+
+                if debug_video is not None:
+                    debug_video.write(debug_frame)
+
                 db_conn.commit()
                 pending_buffer.force_flush_stale(body_writer, head_pose_writer)
 
@@ -557,6 +579,8 @@ def main():
         body_csv_file.close()
         head_pose_csv_file.close()
         db_conn.close()
+        if debug_video is not None:
+            debug_video.release()
 
         print(f"\n{'='*60}")
         print(f"[INFO] All videos extracted! Total global frames elapsed: {global_frame_id}")

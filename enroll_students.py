@@ -20,8 +20,9 @@ def l2_normalize(x):
 def init_db(db_path):
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
+    cursor.execute("DROP TABLE IF EXISTS identities")
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS identities (
+        CREATE TABLE identities (
             persistent_id   TEXT PRIMARY KEY,
             name            TEXT NOT NULL,
             embedding       BLOB NOT NULL,

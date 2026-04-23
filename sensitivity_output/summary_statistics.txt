@@ -1,0 +1,86 @@
+================================================================================
+  SENSITIVITY ANALYSIS -- SUMMARY STATISTICS
+================================================================================
+
+--- Score Ranges (All Students x All Contexts) ---
+
+Metric                     Mean      Std      Min      Max   Median
+-----------------------------------------------------------------
+Attention                 0.683    0.175    0.182    1.000    0.693
+On-Task                   0.577    0.291    0.000    1.000    0.660
+Social                    0.158    0.248    0.000    0.826    0.000
+Physical                  0.184    0.226    0.010    0.877    0.081
+Impulsivity               0.082    0.101    0.003    0.440    0.033
+Fatigue                   0.133    0.259    0.000    0.762    0.000
+Transition                0.016    0.056    0.000    0.518    0.000
+Switch Rate               0.018    0.030    0.000    0.181    0.002
+Down Penalty              0.172    0.306    0.000    1.000    0.000
+
+--- Mean Scores per Student (across all contexts) ---
+
+               attention_score  ontask_score  social_score  physical_score  impulsivity_score  fatigue_score
+persistent_id                                                                                               
+student_V1               0.535         0.217         0.003           0.050              0.026          0.521
+student_V2               0.826         0.821         0.032           0.017              0.008          0.001
+student_V3               0.684         0.609         0.236           0.555              0.235          0.003
+student_V4               0.688         0.661         0.359           0.114              0.058          0.006
+
+--- Mean Scores per Student x Context ---
+
+                                  attention_score  ontask_score  social_score  physical_score  impulsivity_score  fatigue_score
+persistent_id context                                                                                                          
+student_V1    group work                    0.372         0.000         0.010           0.035              0.030          0.703
+              lecture                       0.725         0.425         0.000           0.065              0.027          0.300
+              teacher left                    NaN           NaN         0.003           0.024              0.010          0.713
+              writing from board            0.508         0.225         0.000           0.077              0.036          0.368
+student_V2    group work                    0.670         0.670         0.063           0.027              0.017          0.001
+              lecture                       0.820         0.819         0.000           0.011              0.003          0.001
+              teacher left                    NaN           NaN         0.067           0.014              0.006          0.001
+              writing from board            0.987         0.973         0.000           0.015              0.006          0.001
+student_V3    group work                    0.721         0.709         0.549           0.531              0.320          0.000
+              lecture                       0.682         0.622         0.027           0.528              0.144          0.002
+              teacher left                    NaN           NaN         0.359           0.628              0.269          0.000
+              writing from board            0.648         0.495         0.011           0.532              0.206          0.011
+student_V4    group work                    0.742         0.742         0.436           0.107              0.070          0.000
+              lecture                       0.580         0.561         0.241           0.087              0.034          0.016
+              teacher left                    NaN           NaN         0.439           0.166              0.071          0.000
+              writing from board            0.743         0.680         0.321           0.097              0.057          0.008
+
+--- Key Correlation Highlights ---
+
+  r = +0.935  Physical <-> Impulsivity (should be LOW)  [!]
+  r = +0.863  Attention <-> On-Task (should be HIGH)  [OK]
+  r = -0.869  Fatigue <-> On-Task (should be NEGATIVE)  [OK]
+  r = -0.716  Down Penalty <-> On-Task (should be NEGATIVE)  [OK]
+  r = +0.227  Social <-> On-Task (context-dependent)  [OK]
+  r = -0.027  Physical <-> Attention (should be INDEPENDENT)  [OK]
+
+--- Raw Input Feature Distributions ---
+
+Feature                    Mean      Std    %Zero     %One
+--------------------------------------------------------
+Gaze Quality              0.585    0.161     0.0%     0.0%
+Stability                 0.784    0.097     0.0%     0.0%
+Context Gaze              0.768    0.422    23.2%    76.8%
+Head Approp.              0.871    0.336    12.9%    87.1%
+Expressiveness            0.264    0.193     0.1%     0.0%
+Head Up                   0.809    0.393    19.1%    80.9%
+Head Down                 0.191    0.393    80.9%    19.1%
+Gaze Center               0.881    0.323    11.9%    88.1%
+Gaze Level                0.739    0.439    26.1%    73.9%
+Gaze Down                 0.225    0.417    77.5%    22.5%
+Gaze Up                   0.036    0.187    96.4%     3.6%
+Lateral Gaze              0.119    0.323    88.1%    11.9%
+Slouch Label              0.000    0.000   100.0%     0.0%
+Standing                  0.029    0.169    97.1%     2.9%
+Slouching                 0.179    0.383    82.1%    17.9%
+Talking                   0.257    0.437    74.3%    25.7%
+Smiling                   0.011    0.104    98.9%     1.1%
+Hand Raised               0.004    0.063    99.6%     0.4%
+Yawning                   0.006    0.076    99.4%     0.6%
+Leave Seat                0.029    0.169    97.1%     2.9%
+Head Flip                 0.012    0.111    98.8%     1.2%
+Gaze Stability            0.814    0.109     0.0%     0.0%
+Eye-Head Div.             0.286    0.140     0.0%     0.0%
+Displacement              0.087    0.110     0.2%     0.0%
+Express. Score            0.264    0.193     0.1%     0.0%

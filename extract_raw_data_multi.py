@@ -50,7 +50,7 @@ GAZE_OUTPUT      = "raw_gaze_multi.csv"
 FACE_CROPS_DIR   = "face_crops"
 OPENFACE_OUT_DIR = "openface_output"
 
-POSE_MODEL_PATH      = "yolov8n-pose.pt"
+POSE_MODEL_PATH      = "yolo11n-pose.pt"
 FACE_YOLO_MODEL_PATH = "yolov11m-face.pt"
 
 # OpenFace (Docker configuration)
