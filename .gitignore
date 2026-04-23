@@ -8,4 +8,7 @@ face_landmarker.task
 testing_vid/
 face_crops/
 openface_output/
+enrollment/
+models/
+real_test/
 
