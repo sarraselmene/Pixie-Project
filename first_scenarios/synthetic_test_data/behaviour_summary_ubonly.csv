@@ -1,0 +1,42 @@
+persistent_id,context,behaviour,start_frame,end_frame,duration_frames,duration_sec
+student_A,lecture,sitting,0,4949,4950,330.0
+student_A,lecture,slouching,4950,5999,1050,70.0
+student_A,lecture,sitting,6000,8999,3000,200.0
+student_A,lecture,hand_raised,3600,3824,225,15.0
+student_A,writing from board,sitting,9000,17999,9000,600.0
+student_A,writing from board,hand_raised,13650,13724,75,5.0
+student_A,group work,sitting,18000,21149,3150,210.0
+student_A,group work,standing,21150,21239,90,6.0
+student_A,group work,sitting,21240,22949,1710,114.0
+student_A,group work,standing,22950,23039,90,6.0
+student_A,group work,sitting,23040,23399,360,24.0
+student_A,group work,standing,23400,23489,90,6.0
+student_A,group work,sitting,23490,24299,810,54.0
+student_A,group work,standing,24300,24389,90,6.0
+student_A,group work,sitting,24390,26999,2610,174.0
+student_A,teacher left,standing,27000,29699,2700,180.0
+student_A,teacher left,sitting,29700,29999,300,20.0
+student_A,teacher left,standing,30000,31499,1500,100.0
+student_A,teacher left,sitting,31500,31799,300,20.0
+student_A,teacher left,standing,31800,33149,1350,90.0
+student_A,teacher left,sitting,33150,33449,300,20.0
+student_A,teacher left,standing,33450,35099,1650,110.0
+student_A,teacher left,sitting,35100,35399,300,20.0
+student_A,teacher left,standing,35400,35549,150,10.0
+student_A,teacher left,slouching,35550,35999,450,30.0
+student_B,lecture,sitting,0,4199,4200,280.0
+student_B,lecture,slouching,4200,8999,4800,320.0
+student_B,writing from board,sitting,9000,12749,3750,250.0
+student_B,writing from board,slouching,12750,17999,5250,350.0
+student_B,group work,sitting,18000,20999,3000,200.0
+student_B,group work,slouching,21000,26999,6000,400.0
+student_B,teacher left,slouching,27000,35999,9000,600.0
+student_C,lecture,sitting,0,8999,9000,600.0
+student_C,lecture,hand_raised,3600,3824,225,15.0
+student_C,writing from board,sitting,9000,17999,9000,600.0
+student_C,group work,sitting,18000,21899,3900,260.0
+student_C,group work,standing,21900,22274,375,25.0
+student_C,group work,sitting,22275,26999,4725,315.0
+student_C,teacher left,sitting,27000,30899,3900,260.0
+student_C,teacher left,standing,30900,31274,375,25.0
+student_C,teacher left,sitting,31275,35999,4725,315.0
