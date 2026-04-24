@@ -11,4 +11,5 @@ torch
 torchvision
 scikit-image
 scipy
+scikit-learn
 git+https://github.com/KaiyangZhou/deep-person-reid.git@master#egg=torchreid

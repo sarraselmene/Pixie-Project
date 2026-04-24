@@ -274,6 +274,7 @@ def main():
     parser.add_argument("--epochs", type=int, default=EPOCHS)
     parser.add_argument("--device", default=None, choices=["cuda", "mps", "cpu"])
     parser.add_argument("--lr", type=float, default=LR)
+    parser.add_argument("--workers", type=int, default=0, help="Dataloader workers (use 4-8 on Linux/fast machines)")
     args = parser.parse_args()
 
     print("=" * 65)
@@ -404,8 +405,8 @@ def main():
         val_ds = WindowDataset(X_val, y_val, val_ids)
         print(f"  Train windows: {len(train_ds):,}  Val windows: {len(val_ds):,}")
 
-        train_loader = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True, num_workers=0)
-        val_loader = DataLoader(val_ds, batch_size=BATCH_SIZE, shuffle=False, num_workers=0)
+        train_loader = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True, num_workers=args.workers)
+        val_loader = DataLoader(val_ds, batch_size=BATCH_SIZE, shuffle=False, num_workers=args.workers)
 
         model = BiLSTM(input_dim=prep.input_dim)
         n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
