@@ -46,12 +46,14 @@ def segments_to_frames(segments, n=FRAMES_PER_CONTEXT):
 
 def main():
     print("=" * 65)
-    print("  GENERATE GROUND TRUTH — 8 Scores x 7 Students x 4 Contexts")
+    print("  GENERATE GROUND TRUTH — 8 Scores x 15 Students x 4 Contexts")
     print("=" * 65)
 
     students = [
         "student_A", "student_B", "student_C",
         "student_V1", "student_V2", "student_V3", "student_V4",
+        "student_V5", "student_V6", "student_V7", "student_V8",
+        "student_V9", "student_V10", "student_V11", "student_V12",
     ]
     contexts = ["lecture", "writing from board", "group work", "teacher left"]
 

@@ -8,10 +8,10 @@ Architecture:
   Input (26 features) -> Projection (128) -> BiLSTM (128, 2-layer, bidirectional)
   -> Temporal Attention -> 8 x Task-Specific Heads -> Sigmoid
 
-Loss: Uncertainty-weighted multi-task loss (Kendall et al., 2018)
+Loss: Simple averaged MSE across all 8 tasks (reliable, no runaway variance)
 
 Prerequisites:
-  python merge_datasets.py          -> all_7_students.csv
+  python merge_datasets.py          -> all_students.csv
   python generate_ground_truth.py   -> ground_truth_annotations.csv
 
 Usage:
@@ -43,20 +43,31 @@ HIDDEN    = 128
 LAYERS    = 2
 DROPOUT   = 0.3
 BATCH     = 256
-EPOCHS    = 50
+EPOCHS    = 60
 LR        = 1e-3
 WD        = 1e-4
-PATIENCE  = 8
+PATIENCE  = 10
 N_TASKS   = 8
 
 NUM_COLS  = ["gaze_stability","eye_head_divergence","expressiveness_score","disp_score"]
 BOOL_COLS = ["genuine_smile","fatigue_indicator","yawning","talking_flag","hand_raised"]
 CAT_COLS  = ["pose_label","gaze_h_label","gaze_v_label","posture","context"]
 
-TRAIN_IDS = ["student_A","student_B","student_V1","student_V2","student_V3"]
-VAL_IDS   = ["student_C","student_V4"]
+# 15 students total: 11 train, 4 held-out validation
+TRAIN_IDS = [
+    "student_A","student_B",                          # original 3
+    "student_V1","student_V2","student_V3",            # validation set 1
+    "student_V5","student_V6","student_V7",            # extended profiles
+    "student_V9","student_V10","student_V11",          # extended profiles
+]
+VAL_IDS = [
+    "student_C",                                       # neurotypical baseline
+    "student_V4",                                      # social drift
+    "student_V8",                                      # quiet genuine (vs V2)
+    "student_V12",                                     # frustration arc
+]
 
-DATA_CSV  = "all_7_students.csv"
+DATA_CSV  = "all_students.csv"
 GT_CSV    = "ground_truth_annotations.csv"
 OUT_MODEL = "multitask_lstm.pth"
 OUT_PREP  = "preprocessor.pkl"
@@ -119,7 +130,7 @@ class MultiTaskDataset(Dataset):
             Xs, Ys = X[m], Y[m]
             for s in range(0, len(Xs) - window + 1, stride):
                 self.seqs.append(Xs[s:s+window])
-                self.targets.append(Ys[s:s+window].mean(axis=0))  # mean per score
+                self.targets.append(Ys[s:s+window].mean(axis=0))
 
     def __len__(self): return len(self.seqs)
     def __getitem__(self, i):
@@ -155,28 +166,22 @@ class MultiTaskBiLSTM(nn.Module):
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-class UncertaintyLoss(nn.Module):
-    """Kendall et al. 2018 — learns per-task weights via log-variance."""
-    def __init__(self, n_tasks=N_TASKS):
-        super().__init__()
-        self.log_vars = nn.Parameter(torch.zeros(n_tasks))
-
-    def forward(self, preds, targets):
-        total = 0.0
-        for i in range(preds.shape[1]):
-            precision = torch.exp(-self.log_vars[i])
-            total += precision * F.mse_loss(preds[:, i], targets[:, i]) + self.log_vars[i]
-        return total
+def multitask_mse_loss(preds, targets):
+    """Simple averaged MSE across all tasks. Reliable, no runaway variance."""
+    total = 0.0
+    for i in range(preds.shape[1]):
+        total += F.mse_loss(preds[:, i], targets[:, i])
+    return total / preds.shape[1]
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-def train_one_epoch(model, loader, opt, criterion, device):
+def train_one_epoch(model, loader, opt, device):
     model.train()
     total_loss, n = 0.0, 0
     for Xb, Yb in loader:
         Xb, Yb = Xb.to(device), Yb.to(device)
         p, _ = model(Xb)
-        loss = criterion(p, Yb)
+        loss = multitask_mse_loss(p, Yb)
         opt.zero_grad(); loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
@@ -185,25 +190,24 @@ def train_one_epoch(model, loader, opt, criterion, device):
 
 
 @torch.no_grad()
-def evaluate(model, loader, criterion, device):
+def evaluate(model, loader, device):
     model.eval()
     total_loss, n = 0.0, 0
     all_p, all_t = [], []
     for Xb, Yb in loader:
         Xb, Yb = Xb.to(device), Yb.to(device)
         p, _ = model(Xb)
-        total_loss += criterion(p, Yb).item() * len(Yb); n += len(Yb)
+        total_loss += multitask_mse_loss(p, Yb).item() * len(Yb); n += len(Yb)
         all_p.append(p.cpu()); all_t.append(Yb.cpu())
     preds = torch.cat(all_p).numpy()
     targs = torch.cat(all_t).numpy()
     loss = total_loss / max(n, 1)
-    # Per-task metrics
     metrics = {}
     for i, s in enumerate(SCORES):
         name = s.replace("_gt", "")
         metrics[name] = {
             "mae": float(mean_absolute_error(targs[:, i], preds[:, i])),
-            "r2": float(r2_score(targs[:, i], preds[:, i])) if targs[:, i].std() > 0 else 0.0,
+            "r2": float(r2_score(targs[:, i], preds[:, i])) if targs[:, i].std() > 1e-6 else 0.0,
         }
     return loss, metrics, preds, targs
 
@@ -228,7 +232,7 @@ def evaluate_per_student(model, X, Y, ids, device):
             name = s.replace("_gt", "")
             per_score[name] = {
                 "mae": float(mean_absolute_error(targs[:, i], preds[:, i])),
-                "r2": float(r2_score(targs[:, i], preds[:, i])) if targs[:, i].std() > 0 else 0.0,
+                "r2": float(r2_score(targs[:, i], preds[:, i])) if targs[:, i].std() > 1e-6 else 0.0,
                 "mean_pred": float(preds[:, i].mean()),
                 "mean_true": float(targs[:, i].mean()),
             }
@@ -245,8 +249,9 @@ def main():
     args = parser.parse_args()
 
     print("=" * 65)
-    print("  MULTI-TASK BiLSTM — 8 Behavioral Scores")
+    print("  MULTI-TASK BiLSTM — 8 Behavioral Scores (15 Students)")
     print("  Scenario-Annotated Ground Truth Only")
+    print("  Loss: Averaged MSE")
     print("=" * 65)
 
     device = get_device(args.device)
@@ -263,10 +268,12 @@ def main():
     sort_cols = ["persistent_id", "context", "frame_id"]
     df = df.sort_values(sort_cols).reset_index(drop=True)
     gt = gt.sort_values(sort_cols).reset_index(drop=True)
-    assert (df["persistent_id"].values == gt["persistent_id"].values).all()
-    assert (df["context"].values == gt["context"].values).all()
+    assert (df["persistent_id"].values == gt["persistent_id"].values).all(), \
+        "Student ID mismatch between features and GT!"
+    assert (df["context"].values == gt["context"].values).all(), \
+        "Context mismatch between features and GT!"
 
-    Y_all = gt[SCORES].values.astype(np.float32)  # (252000, 8)
+    Y_all = gt[SCORES].values.astype(np.float32)
     assert not np.isnan(Y_all).any(), "NaN in labels!"
 
     # ── Preprocess ────────────────────────────────────────────────────────
@@ -286,10 +293,9 @@ def main():
     ids_va = df_va["persistent_id"].values
 
     print(f"  Input dim: {prep.input_dim}")
-    print(f"  Train: {len(X_tr):,} frames ({TRAIN_IDS})")
-    print(f"  Val:   {len(X_va):,} frames ({VAL_IDS})")
+    print(f"  Train: {len(X_tr):,} frames ({len(TRAIN_IDS)} students)")
+    print(f"  Val:   {len(X_va):,} frames ({len(VAL_IDS)} students)")
 
-    # Save preprocessor
     with open(OUT_PREP, "wb") as f:
         pickle.dump(prep, f)
     print(f"  Saved preprocessor: {OUT_PREP}")
@@ -305,22 +311,19 @@ def main():
     # ── Train ─────────────────────────────────────────────────────────────
     print("\n[3/4] Training ...")
     model = MultiTaskBiLSTM(input_dim=prep.input_dim).to(device)
-    criterion = UncertaintyLoss(N_TASKS).to(device)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    n_loss_params = sum(p.numel() for p in criterion.parameters())
-    print(f"  Model params: {n_params:,}  Loss params: {n_loss_params}")
+    print(f"  Model params: {n_params:,}")
 
-    all_params = list(model.parameters()) + list(criterion.parameters())
-    opt = torch.optim.AdamW(all_params, lr=args.lr, weight_decay=WD)
-    sched = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, "min", factor=0.5, patience=3)
+    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=WD)
+    sched = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, "min", factor=0.5, patience=4)
 
     best_loss, no_imp, best_state = float("inf"), 0, None
     history = {"train_loss": [], "val_loss": []}
 
     for ep in range(1, args.epochs + 1):
         t0 = time.time()
-        t_loss = train_one_epoch(model, train_ld, opt, criterion, device)
-        v_loss, v_metrics, _, _ = evaluate(model, val_ld, criterion, device)
+        t_loss = train_one_epoch(model, train_ld, opt, device)
+        v_loss, v_metrics, _, _ = evaluate(model, val_ld, device)
         sched.step(v_loss)
         dt = time.time() - t0
 
@@ -332,14 +335,13 @@ def main():
             best_loss = v_loss
             no_imp = 0
             best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
-            best_criterion_state = {k: v.cpu().clone() for k, v in criterion.state_dict().items()}
             mark = " *"
         else:
             no_imp += 1
 
         if ep % 3 == 0 or ep == 1 or mark:
             maes = "  ".join(f"{k}={v['mae']:.3f}" for k, v in v_metrics.items())
-            print(f"  Ep {ep:>3} ({dt:.0f}s)  train={t_loss:.4f}  val={v_loss:.4f}{mark}")
+            print(f"  Ep {ep:>3} ({dt:.0f}s)  train={t_loss:.6f}  val={v_loss:.6f}{mark}")
             print(f"         MAE: {maes}")
 
         if no_imp >= PATIENCE:
@@ -347,28 +349,17 @@ def main():
             break
 
     model.load_state_dict(best_state)
-    criterion.load_state_dict(best_criterion_state)
-
-    # Print learned task weights
-    print("\n  Learned task weights (higher = easier):")
-    for i, s in enumerate(SCORES):
-        name = s.replace("_gt", "")
-        sigma = torch.exp(criterion.log_vars[i] * 0.5).item()
-        weight = torch.exp(-criterion.log_vars[i]).item()
-        print(f"    {name:>14s}: sigma={sigma:.3f}  weight={weight:.3f}")
 
     # ── Evaluate ──────────────────────────────────────────────────────────
     print("\n[4/4] Final evaluation ...")
-    _, final_metrics, _, _ = evaluate(model, val_ld, criterion, device)
+    _, final_metrics, _, _ = evaluate(model, val_ld, device)
     per_student = evaluate_per_student(model, X_va, Y_va, ids_va, device)
 
-    # Overall metrics table
     print(f"\n  {'Score':<14s}  {'MAE':>8s}  {'R2':>8s}")
     print(f"  {'-'*14}  {'-'*8}  {'-'*8}")
     for name, m in final_metrics.items():
         print(f"  {name:<14s}  {m['mae']:>8.4f}  {m['r2']:>8.3f}")
 
-    # Per-student table
     for sid, scores in per_student.items():
         print(f"\n  {sid}:")
         print(f"    {'Score':<14s}  {'MAE':>8s}  {'R2':>8s}  {'Pred':>8s}  {'True':>8s}")
@@ -377,11 +368,9 @@ def main():
             print(f"    {name:<14s}  {m['mae']:>8.4f}  {m['r2']:>8.3f}  "
                   f"{m['mean_pred']:>8.3f}  {m['mean_true']:>8.3f}")
 
-    # Save model
     torch.save(model.state_dict(), OUT_MODEL)
     print(f"\n  Saved model: {OUT_MODEL}")
 
-    # Save results
     report = {
         "architecture": {
             "input_dim": prep.input_dim, "hidden": HIDDEN, "layers": LAYERS,
@@ -392,10 +381,6 @@ def main():
         "final_metrics": final_metrics,
         "per_student": per_student,
         "history": history,
-        "task_weights": {
-            SCORES[i].replace("_gt", ""): float(torch.exp(-criterion.log_vars[i]).item())
-            for i in range(N_TASKS)
-        },
     }
     with open(OUT_JSON, "w") as f:
         json.dump(report, f, indent=2)

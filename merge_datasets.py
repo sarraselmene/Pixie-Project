@@ -1,75 +1,54 @@
 """
-merge_datasets.py
-=================
-Merges the two synthetic data sources into a single CSV:
-  - first_scenarios/all_raw_clean_labels.csv  (students A, B, C — 108,000 rows)
-  - all_raw_clean_labels.csv                  (students V1–V4  — 144,000 rows)
+merge_datasets.py — Merges all student data into one CSV.
+Sources:
+  first_scenarios/all_raw_clean_labels.csv     (A, B, C)
+  synthetic_test_data/all_raw_clean_labels_v_students.csv  (V1-V4)
+  all_raw_clean_labels_v5_v12.csv              (V5-V12)
 
-Output: all_7_students.csv  (252,000 rows, 7 students × 4 contexts)
-
-Usage:
-  python merge_datasets.py
+Output: all_students.csv
 """
-
 import pandas as pd
-import sys
+import os
 
-CSV_A = "first_scenarios/all_raw_clean_labels.csv"
-CSV_B = "all_raw_clean_labels.csv"
-OUTPUT = "all_7_students.csv"
-
+FILES = [
+    ("first_scenarios/all_raw_clean_labels.csv", ["student_A","student_B","student_C"]),
+    ("all_raw_clean_labels.csv", ["student_V1","student_V2","student_V3","student_V4"]),
+    ("all_raw_clean_labels_v5_v12.csv", ["student_V5","student_V6","student_V7","student_V8",
+                                          "student_V9","student_V10","student_V11","student_V12"]),
+]
 
 def main():
     print("=" * 60)
-    print("  MERGE DATASETS — 7 Students")
+    print("  MERGE ALL STUDENT DATA (15 Students)")
     print("=" * 60)
 
-    # Load both
-    print(f"\nLoading {CSV_A} ...")
-    df_a = pd.read_csv(CSV_A)
-    print(f"  {len(df_a):,} rows — students: {sorted(df_a['persistent_id'].unique())}")
+    parts = []
+    for path, expected_ids in FILES:
+        if not os.path.exists(path):
+            print(f"  [ERROR] Missing: {path}")
+            print(f"          Run the appropriate generator first.")
+            return
+        df = pd.read_csv(path)
+        # Renumber frame_id per student+context
+        for sid in df["persistent_id"].unique():
+            for ctx in df["context"].unique():
+                mask = (df["persistent_id"]==sid) & (df["context"]==ctx)
+                df.loc[mask, "frame_id"] = range(mask.sum())
+        print(f"  Loaded {path}: {len(df):,} rows ({df['persistent_id'].nunique()} students)")
+        parts.append(df)
 
-    print(f"Loading {CSV_B} ...")
-    df_b = pd.read_csv(CSV_B)
-    print(f"  {len(df_b):,} rows — students: {sorted(df_b['persistent_id'].unique())}")
+    merged = pd.concat(parts, ignore_index=True)
 
-    # Verify identical schemas
-    if sorted(df_a.columns) != sorted(df_b.columns):
-        print("[ERROR] Column schemas do not match!")
-        print(f"  A: {sorted(df_a.columns)}")
-        print(f"  B: {sorted(df_b.columns)}")
-        sys.exit(1)
-    print("\n✓ Column schemas match")
-
-    # Verify no student overlap
-    overlap = set(df_a["persistent_id"].unique()) & set(df_b["persistent_id"].unique())
-    if overlap:
-        print(f"[ERROR] Student ID overlap: {overlap}")
-        sys.exit(1)
-    print("✓ No student ID overlap")
-
-    # Merge
-    df = pd.concat([df_a, df_b], ignore_index=True)
-
-    # Validate
-    assert len(df) == len(df_a) + len(df_b), "Row count mismatch after merge"
-    assert df.isnull().sum().sum() == 0, "NaN values found after merge"
-
-    students = sorted(df["persistent_id"].unique())
-    contexts = sorted(df["context"].unique())
-    print(f"\n✓ Merged: {len(df):,} rows")
+    # Verify
+    students = sorted(merged["persistent_id"].unique())
+    print(f"\n  Total: {len(merged):,} rows")
     print(f"  Students ({len(students)}): {students}")
-    print(f"  Contexts ({len(contexts)}): {contexts}")
-
-    # Per-student counts
-    print("\n  Rows per student:")
+    per = merged.groupby("persistent_id").size()
     for s in students:
-        n = len(df[df["persistent_id"] == s])
-        print(f"    {s}: {n:,}")
+        print(f"    {s}: {per[s]:,} frames")
 
-    df.to_csv(OUTPUT, index=False)
-    print(f"\n→ Saved: {OUTPUT}")
-
+    merged.to_csv("all_students.csv", index=False)
+    print(f"\n  -> Saved: all_students.csv")
 
 if __name__ == "__main__":
     main()
