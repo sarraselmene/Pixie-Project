@@ -52,14 +52,14 @@ NUM_COLS  = ["gaze_stability","eye_head_divergence","expressiveness_score","disp
 BOOL_COLS = ["genuine_smile","fatigue_indicator","yawning","talking_flag","hand_raised"]
 CAT_COLS  = ["pose_label","gaze_h_label","gaze_v_label","posture","context"]
 
-# 11 train / 4 val
+# 11 train / 4 val — val students chosen for HIGH variance in weak scores
 TRAIN_IDS = [
-    "student_A","student_B",
-    "student_V1","student_V2","student_V3",
+    "student_A","student_B","student_C",
+    "student_V2","student_V3",
     "student_V5","student_V6","student_V7",
-    "student_V9","student_V10","student_V11",
+    "student_V8","student_V10","student_V11",
 ]
-VAL_IDS = ["student_C","student_V4","student_V8","student_V12"]
+VAL_IDS = ["student_V1","student_V4","student_V9","student_V12"]
 
 DATA_CSV  = "all_students.csv"
 GT_CSV    = "ground_truth_annotations.csv"
@@ -353,7 +353,7 @@ def main():
     print(f"  Regularization: dropout={DROPOUT}, WD={WD}, input_noise={INPUT_NOISE_STD}")
 
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=WD)
-    sched = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, "min", factor=0.5, patience=5)
+    sched = torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(opt, T_0=15, T_mult=2, eta_min=1e-6)
 
     best_loss, no_imp, best_state = float("inf"), 0, None
     history = {"train_loss": [], "val_loss": []}
@@ -362,7 +362,7 @@ def main():
         t0 = time.time()
         t_loss = train_one_epoch(model, train_ld, opt, device)
         v_loss, v_metrics, _, _ = evaluate(model, val_ld, device, tnorm)
-        sched.step(v_loss)
+        sched.step(ep)
         dt = time.time() - t0
 
         history["train_loss"].append(t_loss)
