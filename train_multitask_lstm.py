@@ -385,7 +385,7 @@ def main():
         t0 = time.time()
         t_loss = train_one_epoch(model, train_ld, opt, device)
         v_loss, v_metrics, _, _ = evaluate(model, val_ld, device, tnorm)
-        sched.step(ep)
+        sched.step()
         dt = time.time() - t0
 
         history["train_loss"].append(t_loss)
