@@ -7,14 +7,16 @@ Architecture:
   Input (26 features) -> Projection (128) -> BiLSTM (128, 2-layer, bidirectional)
   -> Temporal Attention -> 8 x Task-Specific Heads -> [0,1] clamped
 
-Key fixes in this version:
-  1. Center-frame target (not window mean) — preserves temporal signal for fatigue/transition
+Key fixes in this version (v4):
+  1. Center-frame target (not window mean) — preserves temporal signal
   2. Per-score z-normalization — equalizes gradient across high/low variance scores
-  3. Strong regularization — dropout 0.5, WD 1e-3, input noise
-  4. No sigmoid — raw output with clamp, since normalized targets can be negative
+  3. Strong regularization — dropout 0.5, WD 1e-3, input noise, grad clip
+  4. MixUp augmentation — blends training samples to reduce overfitting
+  5. Label smoothing — prevents overconfidence on extreme values
+  6. Smooth CosineAnnealingLR — no destructive warm restarts
 
 Usage:
-  python train_multitask_lstm.py --epochs 60 --device cuda
+  python train_multitask_lstm.py --epochs 80 --device cuda
 """
 
 from __future__ import annotations
@@ -44,9 +46,11 @@ BATCH     = 256
 EPOCHS    = 80
 LR        = 5e-4       # slightly lower for stability
 WD        = 1e-3       # was 1e-4 — stronger L2 regularization
-PATIENCE  = 15
+PATIENCE  = 25         # was 15 — more runway before early stop
 N_TASKS   = 8
 INPUT_NOISE_STD = 0.1  # Gaussian noise on input features
+LABEL_SMOOTH   = 0.1   # blend 10% toward global mean
+MIXUP_ALPHA    = 0.2   # Beta distribution parameter for MixUp
 
 NUM_COLS  = ["gaze_stability","eye_head_divergence","expressiveness_score","disp_score"]
 BOOL_COLS = ["genuine_smile","fatigue_indicator","yawning","talking_flag","hand_raised"]
@@ -200,6 +204,19 @@ def multitask_mse_loss(preds, targets):
     return total / preds.shape[1]
 
 
+def mixup_data(x, y, alpha=MIXUP_ALPHA):
+    """MixUp: blend random pairs of samples to regularize."""
+    if alpha > 0:
+        lam = np.random.beta(alpha, alpha)
+    else:
+        lam = 1.0
+    batch_size = x.size(0)
+    index = torch.randperm(batch_size, device=x.device)
+    mixed_x = lam * x + (1 - lam) * x[index]
+    mixed_y = lam * y + (1 - lam) * y[index]
+    return mixed_x, mixed_y
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 def train_one_epoch(model, loader, opt, device):
     model.train()
@@ -207,6 +224,8 @@ def train_one_epoch(model, loader, opt, device):
     total_loss, n = 0.0, 0
     for Xb, Yb in loader:
         Xb, Yb = Xb.to(device), Yb.to(device)
+        # MixUp augmentation
+        Xb, Yb = mixup_data(Xb, Yb)
         p, _ = model(Xb)
         loss = multitask_mse_loss(p, Yb)
         opt.zero_grad(); loss.backward()
@@ -329,6 +348,10 @@ def main():
     Y_tr_z = tnorm.transform(Y_tr)
     Y_va_z = tnorm.transform(Y_va)
 
+    # Label smoothing: blend toward global mean to reduce overconfidence
+    global_mean_z = Y_tr_z.mean(axis=0)
+    Y_tr_z = (1 - LABEL_SMOOTH) * Y_tr_z + LABEL_SMOOTH * global_mean_z
+
     print(f"  Input dim: {prep.input_dim}")
     print(f"  Train: {len(X_tr):,} frames ({len(TRAIN_IDS)} students)")
     print(f"  Val:   {len(X_va):,} frames ({len(VAL_IDS)} students)")
@@ -353,7 +376,7 @@ def main():
     print(f"  Regularization: dropout={DROPOUT}, WD={WD}, input_noise={INPUT_NOISE_STD}")
 
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=WD)
-    sched = torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(opt, T_0=15, T_mult=2, eta_min=1e-6)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs, eta_min=1e-6)
 
     best_loss, no_imp, best_state = float("inf"), 0, None
     history = {"train_loss": [], "val_loss": []}
