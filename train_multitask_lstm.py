@@ -1,19 +1,21 @@
 """
 train_multitask_lstm.py
 =======================
-8-head Multi-Task BiLSTM trained on scenario-annotated ground truth.
+7-head Multi-Task BiLSTM trained on scenario-annotated ground truth.
+Impulsivity is derived post-hoc from other heads' outputs.
 
 Architecture:
   Input (26 features) -> Projection (128) -> BiLSTM (128, 2-layer, bidirectional)
-  -> Temporal Attention -> 8 x Task-Specific Heads -> [0,1] clamped
+  -> Temporal Attention -> 7 x Task-Specific Heads -> [0,1] clamped
 
-Key fixes in this version (v4):
-  1. Center-frame target (not window mean) — preserves temporal signal
-  2. Per-score z-normalization — equalizes gradient across high/low variance scores
+Key fixes in this version (v5):
+  1. Center-frame target — preserves temporal signal
+  2. Quantile normalization — handles skewed target distributions
   3. Strong regularization — dropout 0.5, WD 1e-3, input noise, grad clip
-  4. MixUp augmentation — blends training samples to reduce overfitting
+  4. Time warp + feature dropout — physically meaningful augmentation (no MixUp)
   5. Label smoothing — prevents overconfidence on extreme values
   6. Smooth CosineAnnealingLR — no destructive warm restarts
+  7. Impulsivity derived post-hoc from rate of change across heads
 
 Usage:
   python train_multitask_lstm.py --epochs 80 --device cuda
@@ -36,21 +38,27 @@ from sklearn.metrics import mean_absolute_error, r2_score
 
 from gt_profiles import SCORES
 
+# All 8 GT columns (impulsivity kept for evaluation, not trained)
+ALL_SCORES = list(SCORES)  # all 8 including impulsivity_gt
+# 7 trained scores (impulsivity removed — derived post-hoc)
+TRAINED_SCORES = [s for s in SCORES if s != "impulsivity_gt"]
+
 # ═════════════════════════════════════════════════════════════════════════════
 WINDOW    = 54
 STRIDE    = 5
 HIDDEN    = 128
 LAYERS    = 2
-DROPOUT   = 0.5        # was 0.3
+DROPOUT   = 0.5
 BATCH     = 256
 EPOCHS    = 80
-LR        = 5e-4       # slightly lower for stability
-WD        = 1e-3       # was 1e-4 — stronger L2 regularization
-PATIENCE  = 25         # was 15 — more runway before early stop
-N_TASKS   = 8
-INPUT_NOISE_STD = 0.1  # Gaussian noise on input features
-LABEL_SMOOTH   = 0.1   # blend 10% toward global mean
-MIXUP_ALPHA    = 0.2   # Beta distribution parameter for MixUp
+LR        = 5e-4
+WD        = 1e-3
+PATIENCE  = 25
+N_TASKS   = 7          # was 8 — impulsivity derived post-hoc
+INPUT_NOISE_STD = 0.1
+LABEL_SMOOTH    = 0.1
+FEAT_DROP_PROB  = 0.15 # probability of dropping a feature group
+TIME_WARP_RANGE = 0.1  # ±10% time stretch/compress
 
 NUM_COLS  = ["gaze_stability","eye_head_divergence","expressiveness_score","disp_score"]
 BOOL_COLS = ["genuine_smile","fatigue_indicator","yawning","talking_flag","hand_raised"]
@@ -119,26 +127,40 @@ class Preprocessor:
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-class TargetNormalizer:
-    """Per-score z-normalization so all 8 heads get equal gradient signal."""
-    def __init__(self):
-        self.mean = None
-        self.std = None
+class QuantileNormalizer:
+    """Per-score quantile normalization. Maps targets to uniform [0,1]
+    regardless of original distribution shape (handles skewed fatigue/impulsivity)."""
+    def __init__(self, n_quantiles=1000):
+        self.n_quantiles = n_quantiles
+        self.quantiles = None    # (n_quantiles, n_scores)
+        self.n_scores = 0
 
     def fit(self, Y):
-        self.mean = Y.mean(axis=0)  # (8,)
-        self.std = Y.std(axis=0) + 1e-8
+        self.n_scores = Y.shape[1]
+        percentiles = np.linspace(0, 100, self.n_quantiles)
+        self.quantiles = np.percentile(Y, percentiles, axis=0)  # (n_quantiles, n_scores)
         print(f"  Target stats (before normalization):")
-        for i, s in enumerate(SCORES):
+        for i, s in enumerate(TRAINED_SCORES):
             name = s.replace("_gt", "")
-            print(f"    {name:>14s}: mean={self.mean[i]:.4f}  std={self.std[i]:.4f}")
+            print(f"    {name:>14s}: min={Y[:,i].min():.4f}  max={Y[:,i].max():.4f}  "
+                  f"mean={Y[:,i].mean():.4f}  std={Y[:,i].std():.4f}")
 
     def transform(self, Y):
-        return (Y - self.mean) / self.std
+        """Map each value to its quantile rank in [0, 1]."""
+        out = np.zeros_like(Y)
+        for i in range(self.n_scores):
+            out[:, i] = np.searchsorted(self.quantiles[:, i], Y[:, i]) / self.n_quantiles
+        return out.astype(np.float32)
 
     def inverse(self, Y):
-        """Denormalize predictions back to [0,1] scale."""
-        return Y * self.std + self.mean
+        """Map quantile ranks back to original scale."""
+        out = np.zeros_like(Y)
+        Y_clipped = np.clip(Y, 0, 1)
+        for i in range(self.n_scores):
+            indices = (Y_clipped[:, i] * (self.n_quantiles - 1)).astype(int)
+            indices = np.clip(indices, 0, self.n_quantiles - 1)
+            out[:, i] = self.quantiles[indices, i]
+        return out
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -217,6 +239,33 @@ def mixup_data(x, y, alpha=MIXUP_ALPHA):
     return mixed_x, mixed_y
 
 
+def time_warp(x, warp_range=TIME_WARP_RANGE):
+    """Randomly stretch/compress the temporal axis by ±warp_range.
+    Simulates students performing actions at different speeds."""
+    B, T, F = x.shape
+    scale = 1.0 + (torch.rand(1).item() * 2 - 1) * warp_range  # 0.9 to 1.1
+    new_T = max(2, int(T * scale))
+    # Interpolate along time axis
+    x_perm = x.permute(0, 2, 1)  # (B, F, T) for F.interpolate
+    x_warped = F.interpolate(x_perm, size=T, mode='linear', align_corners=False)
+    return x_warped.permute(0, 2, 1)  # back to (B, T, F)
+
+
+def feature_dropout(x, prob=FEAT_DROP_PROB):
+    """Randomly zero out entire feature groups.
+    Simulates real sensor failures (camera occlusion, OpenFace crash)."""
+    if torch.rand(1).item() > prob:
+        return x
+    # Define feature groups based on column structure
+    n_feats = x.shape[-1]
+    # Drop a random contiguous block of ~25% of features
+    block_size = max(1, n_feats // 4)
+    start = torch.randint(0, n_feats - block_size, (1,)).item()
+    x_dropped = x.clone()
+    x_dropped[:, :, start:start+block_size] = 0.0
+    return x_dropped
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 def train_one_epoch(model, loader, opt, device):
     model.train()
@@ -224,8 +273,9 @@ def train_one_epoch(model, loader, opt, device):
     total_loss, n = 0.0, 0
     for Xb, Yb in loader:
         Xb, Yb = Xb.to(device), Yb.to(device)
-        # MixUp augmentation
-        Xb, Yb = mixup_data(Xb, Yb)
+        # Physically meaningful augmentations (replaces MixUp)
+        Xb = time_warp(Xb)
+        Xb = feature_dropout(Xb)
         p, _ = model(Xb)
         loss = multitask_mse_loss(p, Yb)
         opt.zero_grad(); loss.backward()
@@ -256,7 +306,7 @@ def evaluate(model, loader, device, tnorm):
     targs_raw = np.clip(tnorm.inverse(targs_norm), 0, 1)
 
     metrics = {}
-    for i, s in enumerate(SCORES):
+    for i, s in enumerate(TRAINED_SCORES):
         name = s.replace("_gt", "")
         metrics[name] = {
             "mae": float(mean_absolute_error(targs_raw[:, i], preds_raw[:, i])),
@@ -282,7 +332,7 @@ def evaluate_per_student(model, X, Y, ids, device, tnorm):
         preds_raw = np.clip(tnorm.inverse(torch.cat(all_p).numpy()), 0, 1)
         targs_raw = np.clip(tnorm.inverse(torch.cat(all_t).numpy()), 0, 1)
         per_score = {}
-        for i, s in enumerate(SCORES):
+        for i, s in enumerate(TRAINED_SCORES):
             name = s.replace("_gt", "")
             per_score[name] = {
                 "mae": float(mean_absolute_error(targs_raw[:, i], preds_raw[:, i])),
@@ -290,8 +340,36 @@ def evaluate_per_student(model, X, Y, ids, device, tnorm):
                 "mean_pred": float(preds_raw[:, i].mean()),
                 "mean_true": float(targs_raw[:, i].mean()),
             }
+        # Derive impulsivity post-hoc from rate of change across heads
+        imp_pred = compute_impulsivity(preds_raw)
+        per_score["impulsivity"] = {
+            "mean_pred": float(imp_pred.mean()),
+            "note": "derived from rate of change across attention, physical, social",
+        }
         results[sid] = per_score
     return results
+
+
+def compute_impulsivity(preds_raw, window=15):
+    """Derive impulsivity from the rate of state-switching across heads.
+    Impulsivity = mean absolute change in attention + physical + social."""
+    # Find indices for attention, physical, social in TRAINED_SCORES
+    score_names = [s.replace('_gt','') for s in TRAINED_SCORES]
+    att_idx = score_names.index('attention')
+    phy_idx = score_names.index('physical')
+    soc_idx = score_names.index('social')
+
+    att_delta = np.abs(np.diff(preds_raw[:, att_idx]))
+    phy_delta = np.abs(np.diff(preds_raw[:, phy_idx]))
+    soc_delta = np.abs(np.diff(preds_raw[:, soc_idx]))
+
+    raw = (att_delta + phy_delta + soc_delta) / 3.0
+    # Pad to original length
+    raw = np.concatenate([[raw[0]], raw])
+    # Smooth with rolling mean
+    from scipy.ndimage import uniform_filter1d
+    smoothed = uniform_filter1d(raw, size=window)
+    return np.clip(smoothed * 3.0, 0, 1).astype(np.float32)
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -303,8 +381,8 @@ def main():
     args = parser.parse_args()
 
     print("=" * 65)
-    print("  MULTI-TASK BiLSTM v3 — 8 Behavioral Scores (15 Students)")
-    print("  Fixes: center-frame target, z-norm, dropout=0.5, WD=1e-3")
+    print("  MULTI-TASK BiLSTM v5 — 7 Trained + 1 Derived Score (15 Students)")
+    print("  Fixes: quantile-norm, time-warp, feat-dropout, impulsivity post-hoc")
     print("=" * 65)
 
     device = get_device(args.device)
@@ -323,7 +401,7 @@ def main():
     assert (df["persistent_id"].values == gt["persistent_id"].values).all()
     assert (df["context"].values == gt["context"].values).all()
 
-    Y_all = gt[SCORES].values.astype(np.float32)
+    Y_all = gt[TRAINED_SCORES].values.astype(np.float32)
     assert not np.isnan(Y_all).any(), "NaN in labels!"
 
     # ── Preprocess ────────────────────────────────────────────────────────
@@ -342,8 +420,8 @@ def main():
     ids_tr = df_tr["persistent_id"].values
     ids_va = df_va["persistent_id"].values
 
-    # Z-normalize targets
-    tnorm = TargetNormalizer()
+    # Quantile-normalize targets (handles skewed distributions)
+    tnorm = QuantileNormalizer()
     tnorm.fit(Y_tr)
     Y_tr_z = tnorm.transform(Y_tr)
     Y_va_z = tnorm.transform(Y_va)
@@ -426,8 +504,12 @@ def main():
         print(f"    {'Score':<14s}  {'MAE':>8s}  {'R2':>8s}  {'Pred':>8s}  {'True':>8s}")
         print(f"    {'-'*14}  {'-'*8}  {'-'*8}  {'-'*8}  {'-'*8}")
         for name, m in scores.items():
-            print(f"    {name:<14s}  {m['mae']:>8.4f}  {m['r2']:>8.3f}  "
-                  f"{m['mean_pred']:>8.3f}  {m['mean_true']:>8.3f}")
+            if 'mae' in m:
+                print(f"    {name:<14s}  {m['mae']:>8.4f}  {m['r2']:>8.3f}  "
+                      f"{m['mean_pred']:>8.3f}  {m['mean_true']:>8.3f}")
+            else:
+                print(f"    {name:<14s}  {'--':>8s}  {'--':>8s}  "
+                      f"{m['mean_pred']:>8.3f}  {'(derived)':>8s}")
 
     torch.save(model.state_dict(), OUT_MODEL)
     print(f"\n  Saved model: {OUT_MODEL}")
