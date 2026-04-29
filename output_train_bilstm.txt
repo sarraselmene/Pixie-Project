@@ -1,0 +1,177 @@
+sarahselmene@sarahs-MacBook-Pro-2 LSTM % python auto_encoderfinale.py
+
+=================================================================
+  Pixie BiLSTM Autoencoder — Pipeline Production
+=================================================================
+
+[1/6] Loading dataset_pixie_final.csv …
+  3,848 rows × 44 cols
+
+[2/6] Preprocessing …
+[Device] Using: CPU
+[AntiLeakage] Removing 2 col(s): ['fatigue_indicator', 'yawning']
+[Preprocess] Features (48): ['gaze_angle_x_smooth', 'gaze_angle_y_smooth', 'h_confidence', 'v_confidence', 'gaze_stability', 'eye_head_divergence', 'is_interpolated', 'is_missing']…
+[Preprocess] X shape: (3750, 50, 48)  vis shape: (3750,)
+  vis stats: mean=0.799  min=0.500  max=0.917  low<0.4: 0
+
+[3/6] Training …
+
+[Train] X.shape=(3750, 50, 48)  n_features=48
+[Train] Loss: visibility_weighted_mse
+  Model: "PixieBiLSTM_Autoencoder"
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Layer (type)                      ┃ Output Shape             ┃       Param # ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ input (InputLayer)                │ (None, 50, 48)           │             0 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ bilstm_enc_1 (Bidirectional)      │ (None, 50, 256)          │       181,248 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ bn_enc_1 (BatchNormalization)     │ (None, 50, 256)          │         1,024 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ drop_enc_1 (Dropout)              │ (None, 50, 256)          │             0 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ bilstm_enc_2 (Bidirectional)      │ (None, 128)              │       164,352 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ bn_enc_2 (BatchNormalization)     │ (None, 128)              │           512 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ drop_enc_2 (Dropout)              │ (None, 128)              │             0 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ latent_space (Dense)              │ (None, 32)               │         4,128 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ repeat (RepeatVector)             │ (None, 50, 32)           │             0 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ bilstm_dec_1 (Bidirectional)      │ (None, 50, 128)          │        49,664 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ bn_dec_1 (BatchNormalization)     │ (None, 50, 128)          │           512 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ drop_dec_1 (Dropout)              │ (None, 50, 128)          │             0 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ bilstm_dec_2 (Bidirectional)      │ (None, 50, 256)          │       263,168 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ bn_dec_2 (BatchNormalization)     │ (None, 50, 256)          │         1,024 │
+├───────────────────────────────────┼──────────────────────────┼───────────────┤
+│ reconstruction (TimeDistributed)  │ (None, 50, 48)           │        12,336 │
+└───────────────────────────────────┴──────────────────────────┴───────────────┘
+ Total params: 677,968 (2.59 MB)
+ Trainable params: 676,432 (2.58 MB)
+ Non-trainable params: 1,536 (6.00 KB)
+
+2026-04-29 11:52:45.138723: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 11:53:08.674928: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   1/30 | loss: 1.13760 | val_loss: 0.72304  ✓
+2026-04-29 11:53:55.670735: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 11:54:20.798144: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   2/30 | loss: 0.85476 | val_loss: 0.72138  ✓
+2026-04-29 11:55:08.963612: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 11:55:33.213390: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   3/30 | loss: 0.78318 | val_loss: 0.72730
+2026-04-29 11:56:20.558362: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 11:56:44.775403: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   4/30 | loss: 0.75516 | val_loss: 0.72020  ✓
+2026-04-29 11:57:33.694261: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 11:57:57.883553: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   5/30 | loss: 0.74147 | val_loss: 0.71153  ✓
+2026-04-29 11:58:46.250688: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 11:59:09.700183: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   6/30 | loss: 0.73409 | val_loss: 0.68977  ✓
+2026-04-29 11:59:56.975402: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:00:20.787392: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   7/30 | loss: 0.72836 | val_loss: 0.68337  ✓
+2026-04-29 12:01:08.586897: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:01:30.736482: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   8/30 | loss: 0.72162 | val_loss: 0.67026  ✓
+2026-04-29 12:02:19.137266: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:02:42.085681: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch   9/30 | loss: 0.71853 | val_loss: 0.66206  ✓
+2026-04-29 12:03:32.374804: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:03:57.459183: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  10/30 | loss: 0.71333 | val_loss: 0.66062  ✓
+2026-04-29 12:04:47.183595: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:05:11.397666: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  11/30 | loss: 0.70615 | val_loss: 0.64494  ✓
+2026-04-29 12:06:02.497447: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:06:26.214130: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  12/30 | loss: 0.70290 | val_loss: 0.62656  ✓
+2026-04-29 12:07:16.352524: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:07:39.843329: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  13/30 | loss: 0.69190 | val_loss: 0.62265  ✓
+2026-04-29 12:08:29.441472: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:08:53.264129: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  14/30 | loss: 0.68712 | val_loss: 0.61890  ✓
+2026-04-29 12:09:48.187023: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:10:14.825946: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  15/30 | loss: 0.68811 | val_loss: 0.64164
+2026-04-29 12:11:05.757790: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:11:31.222331: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  16/30 | loss: 0.70544 | val_loss: 0.65732
+2026-04-29 12:12:22.473718: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:12:46.941591: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  17/30 | loss: 0.69902 | val_loss: 0.63745
+2026-04-29 12:13:38.187933: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:14:03.906347: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  18/30 | loss: 0.69470 | val_loss: 0.63997
+2026-04-29 12:14:56.596645: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+2026-04-29 12:15:26.271111: W tensorflow/core/framework/local_rendezvous.cc:404] Local rendezvous is aborting with status: OUT_OF_RANGE: End of sequence
+  Epoch  19/30 | loss: 0.70029 | val_loss: 0.71345
+[Train] Early stopping at epoch 19.
+
+[4/6] Extracting latent vectors …
+  Latent space: (3750, 32)
+
+[5/6] Elbow method …
+
+[Elbow] Testing k = 2 … 8
+  k=2  WCSS=161,432.0
+  k=3  WCSS=127,573.4
+  k=4  WCSS=111,124.6
+  k=5  WCSS=99,640.4
+  k=6  WCSS=88,755.2
+  k=7  WCSS=80,947.4
+  k=8  WCSS=74,261.0
+[Elbow] Auto-detected optimal k = 3
+[Elbow] Saved → elbow_method.png
+  [Note] Elbow suggests k=3, but using requested k=4
+
+[Clustering] k=4  silhouette=0.4276
+  [0] Engaged / Active             2006 séquences  (53.5%)
+  [1] Distracted / Daydreaming      616 séquences  (16.4%)
+  [2] Fatigued / Disengaged         362 séquences  (9.7%)
+  [3] Social / Restless             766 séquences  (20.4%)
+
+[6/6] Visualization …
+[Viz] Saved → pixie_clusters_pca.png
+[History] Saved → training_history.png
+
+[Save] Saving Keras models …
+  ✓ pixie_autoencoder.keras
+  ✓ pixie_encoder.keras
+
+[Save] Saving inference artifacts …
+  ✓ pixie_scaler.pkl
+  ✓ pixie_feature_names.pkl
+  ✓ pixie_kmeans_model.pkl
+
+=================================================================
+  RÉSULTATS FINAUX
+=================================================================
+  Séquences analysées : 3,750
+  Dimension latente   : 32
+  Score de silhouette : 0.4276  (bon)
+  k optimal (coude)   : 3
+  k utilisé           : 4
+  Loss type           : visibility-weighted MSE
+
+  [0] Engaged / Active                 2006 seq  (53.5%)
+  [1] Distracted / Daydreaming          616 seq  (16.4%)
+  [2] Fatigued / Disengaged             362 seq  (9.7%)
+  [3] Social / Restless                 766 seq  (20.4%)
+
+  Saved artifacts :
+    ✓ pixie_autoencoder.keras
+    ✓ pixie_encoder.keras
+    ✓ pixie_scaler.pkl
+    ✓ pixie_feature_names.pkl
+    ✓ pixie_kmeans_model.pkl
+    ✓ elbow_method.png
+    ✓ pixie_clusters_pca.png
+    ✓ training_history.png 
