@@ -9,6 +9,13 @@ testing_vid/
 face_crops/
 openface_output/
 .env
+enrollement/
+models/
+real_test/
+stuido/
+requirements.txt
+run_openface_batch.py
+
 
 *.mov
 *.mp4
