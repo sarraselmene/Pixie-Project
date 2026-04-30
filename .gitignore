@@ -5,15 +5,26 @@ pose_landmarker_full.task
 face_landmarker.task
 
 *.pt
+*.csv
 testing_vid/
 face_crops*/
+face_crops/
 openface_output*/
+openface_output/
 enrollment/
+enrollement/
 real_test/
 *.db
-
 
 models/
 *.onnx
 
 analyze_output.py
+.env
+stuido/
+requirements.txt
+run_openface_batch.py
+
+*.mov
+*.mp4
+*.avi
