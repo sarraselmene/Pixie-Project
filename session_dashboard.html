@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pixie — Session Review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f4f6f8;
+    --surface: #ffffff;
+    --surface2: #f0f2f5;
+    --surface3: #e4e7eb;
+    --border: rgba(0,0,0,0.06);
+    --border2: rgba(0,0,0,0.10);
+    --text: #111418;
+    --text2: #4b5262;
+    --text3: #757d8a;
+    --accent: #e74c4c;
+    --accent-glow: rgba(231,76,76,0.18);
+    --teal: #1fba8b;
+    --teal-bg: rgba(31,186,139,0.12);
+    --blue: #4a9ff5;
+    --blue-bg: rgba(74,159,245,0.12);
+    --amber: #f5a623;
+    --amber-bg: rgba(245,166,35,0.12);
+    --rose: #e85d8a;
+    --rose-bg: rgba(232,93,138,0.12);
+    --purple: #9b7fe8;
+    --purple-bg: rgba(155,127,232,0.12);
+    --radius: 14px;
+    --radius-sm: 10px;
+    /* metric colors */
+    --c-alertness: #4a9ff5;
+    --c-social:    #9b7fe8;
+    --c-participation: #1fba8b;
+    --c-focus:     #f5a623;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  body { padding: 24px 28px; }
+
+  /* ── Top bar ────────────────────────────── */
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-icon {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .brand-icon svg { width: 18px; height: 18px; }
+  .brand-text h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+  .brand-text p  { font-size: 12px; color: var(--text3); }
+  .session-meta {
+    text-align: right; font-size: 12px; color: var(--text3);
+  }
+  .session-meta strong { color: var(--text2); font-weight: 600; }
+
+  /* ── Summary strip ─────────────────────── */
+  .summary-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .summary-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .summary-header {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .summary-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+  }
+  .summary-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); }
+  .summary-bar-track {
+    height: 8px; border-radius: 99px; background: var(--surface2); overflow: hidden;
+  }
+  .summary-bar-fill {
+    height: 100%; border-radius: 99px; transition: width 0.6s ease;
+  }
+  .summary-level {
+    font-size: 11px; font-weight: 500; color: var(--text2);
+  }
+
+  /* ── Alerts ─────────────────────────────── */
+  .alerts-section { margin-bottom: 20px; }
+  .alerts-title {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text3); margin-bottom: 10px;
+  }
+  .alert-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px;
+    background: var(--accent-glow);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-sm);
+    margin-bottom: 8px;
+    font-size: 13px; color: var(--text);
+    animation: alert-in 0.3s ease;
+  }
+  @keyframes alert-in { from { opacity:0; transform:translateX(-8px); } to { opacity:1; transform:translateX(0); } }
+  .alert-icon { font-size: 16px; flex-shrink: 0; }
+  .alert-row.warn {
+    background: var(--amber-bg);
+    border-left-color: var(--amber);
+  }
+
+  /* ── Student grid ──────────────────────── */
+  .students-title {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text3); margin-bottom: 12px;
+  }
+  .student-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+  }
+  .student-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    cursor: pointer;
+    transition: border-color 0.18s, box-shadow 0.18s, transform 0.12s;
+    position: relative;
+  }
+  .student-card:hover {
+    border-color: var(--border2);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+    transform: translateY(-2px);
+  }
+  .student-card.has-alert { border-left: 3px solid var(--accent); }
+  .student-card.has-warn  { border-left: 3px solid var(--amber); }
+
+  .student-top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .student-avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 600; color: #fff; flex-shrink: 0;
+  }
+  .student-name { font-size: 14px; font-weight: 600; }
+  .student-seat { font-size: 11px; color: var(--text3); }
+
+  .metric-bars { display: flex; flex-direction: column; gap: 8px; }
+  .metric-row { display: flex; align-items: center; gap: 8px; }
+  .metric-icon { font-size: 12px; width: 18px; text-align: center; flex-shrink: 0; }
+  .metric-track {
+    flex: 1; height: 6px; border-radius: 99px; background: var(--surface2); overflow: hidden;
+  }
+  .metric-fill {
+    height: 100%; border-radius: 99px;
+    transition: width 0.5s ease;
+  }
+
+  /* ── Tooltip on hover ──────────────────── */
+  .tooltip {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 50%; transform: translateX(-50%);
+    background: var(--text);
+    color: #fff;
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    font-size: 12px;
+    white-space: nowrap;
+    z-index: 100;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+    pointer-events: none;
+  }
+  .tooltip::after {
+    content: '';
+    position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+    border: 6px solid transparent; border-top-color: var(--text);
+  }
+  .student-card:hover .tooltip { display: block; }
+  .tooltip-line { display: flex; gap: 8px; margin-bottom: 2px; }
+  .tooltip-label { color: rgba(255,255,255,0.5); }
+
+  /* ── Detail panel (slide-out) ──────────── */
+  .overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.25);
+    z-index: 200;
+    animation: fade-in 0.2s ease;
+  }
+  @keyframes fade-in { from{opacity:0} to{opacity:1} }
+  .overlay.open { display: block; }
+
+  .detail-panel {
+    position: fixed; top: 0; right: -460px; bottom: 0;
+    width: 440px; max-width: 92vw;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    z-index: 210;
+    padding: 28px;
+    overflow-y: auto;
+    transition: right 0.32s cubic-bezier(.4,0,.2,1);
+    box-shadow: -8px 0 32px rgba(0,0,0,0.08);
+  }
+  .detail-panel.open { right: 0; }
+
+  .detail-close {
+    position: absolute; top: 16px; right: 16px;
+    background: var(--surface2); border: none; border-radius: 50%;
+    width: 32px; height: 32px; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text3); transition: background 0.15s;
+  }
+  .detail-close:hover { background: var(--surface3); }
+
+  .detail-avatar {
+    width: 64px; height: 64px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 700; color: #fff;
+    margin-bottom: 14px;
+  }
+  .detail-name { font-size: 20px; font-weight: 700; margin-bottom: 2px; }
+  .detail-sub { font-size: 13px; color: var(--text3); margin-bottom: 24px; }
+
+  .detail-section-title {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text3); margin-bottom: 12px; margin-top: 24px;
+  }
+
+  .detail-metric {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 16px;
+    background: var(--surface2);
+    border-radius: var(--radius-sm);
+    margin-bottom: 10px;
+  }
+  .detail-metric-dot {
+    width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
+  }
+  .detail-metric-info { flex: 1; }
+  .detail-metric-label { font-size: 13px; font-weight: 600; }
+  .detail-metric-desc { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .detail-metric-bar {
+    height: 8px; border-radius: 99px; background: var(--surface3); overflow: hidden; margin-top: 6px;
+  }
+  .detail-metric-fill {
+    height: 100%; border-radius: 99px; transition: width 0.5s ease;
+  }
+  .detail-level-tag {
+    font-size: 11px; font-weight: 600;
+    padding: 3px 10px; border-radius: 99px;
+    flex-shrink: 0;
+  }
+
+  .detail-alert-list { display: flex; flex-direction: column; gap: 8px; }
+  .detail-alert-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+  }
+
+  .detail-notes {
+    padding: 14px 16px;
+    background: var(--surface2);
+    border-radius: var(--radius-sm);
+    font-size: 13px; color: var(--text2);
+    line-height: 1.6;
+  }
+
+  /* ── Footer ─────────────────────────────── */
+  .footer {
+    margin-top: 28px;
+    font-size: 11px; color: var(--text3); text-align: center;
+  }
+
+  /* ── Responsive ─────────────────────────── */
+  @media (max-width: 800px) {
+    body { padding: 14px; }
+    .summary-strip { grid-template-columns: repeat(2, 1fr); }
+    .student-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="top-bar">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="9" cy="9" r="5" stroke="white" stroke-width="1.5" fill="none"/>
+        <circle cx="9" cy="9" r="2" fill="white"/>
+        <path d="M9 2V1M9 17V16M2 9H1M17 9H16" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>Pixie Session Review</h1>
+      <p>School Behaviour Analysis</p>
+    </div>
+  </div>
+  <div class="session-meta">
+    <strong id="sessionDate"></strong><br />
+    Session recorded <span id="sessionTime">yesterday at 10:30</span> · <span id="studentCount">12</span> students
+  </div>
+</div>
+
+<!-- Class-wide summary -->
+<div class="summary-strip" id="summaryStrip"></div>
+
+<!-- Alerts -->
+<div class="alerts-section" id="alertsSection"></div>
+
+<!-- Student grid -->
+<div class="students-title">Students — click for details</div>
+<div class="student-grid" id="studentGrid"></div>
+
+<div class="footer">Pixie School Behaviour Analysis &nbsp;·&nbsp; All data stays local</div>
+
+<!-- Detail slide-out -->
+<div class="overlay" id="overlay" onclick="closeDetail()"></div>
+<div class="detail-panel" id="detailPanel">
+  <button class="detail-close" onclick="closeDetail()">✕</button>
+  <div id="detailContent"></div>
+</div>
+
+<script>
+// ── Mock data ──────────────────────────────
+const METRICS = [
+  { key: 'alertness',     label: 'Alertness',     color: 'var(--c-alertness)',     icon: '<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:-2px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>' },
+  { key: 'social',        label: 'Social Dynamics',color: 'var(--c-social)',        icon: '<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:-2px;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>' },
+  { key: 'participation', label: 'Participation',  color: 'var(--c-participation)', icon: '<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:-2px;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>' },
+  { key: 'focus',         label: 'Focus',          color: 'var(--c-focus)',         icon: '<svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block; vertical-align:-2px;"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>' },
+];
+
+function levelTag(v) {
+  if (v >= 75) return { text: 'High',     bg: 'var(--teal-bg)',   fg: 'var(--teal)' };
+  if (v >= 45) return { text: 'Moderate', bg: 'var(--amber-bg)',  fg: 'var(--amber)' };
+  return              { text: 'Low',      bg: 'var(--accent-glow)', fg: 'var(--accent)' };
+}
+
+const avatarColors = ['#4a9ff5','#9b7fe8','#e85d8a','#1fba8b','#f5a623','#f07050','#e74c4c','#6c5ce7'];
+function avatarBg(i){ return avatarColors[i % avatarColors.length]; }
+
+const STUDENTS = [
+  { id:1,  name:'Amina B.',     seat:'Row 1 – Seat 3', gender:'F', age:7, lastSeen:'Apr 30', alertness:82, social:70, participation:88, focus:79, alerts:[], notes:'Consistently attentive. Strong class contributor.' },
+  { id:2,  name:'Youssef M.',   seat:'Row 2 – Seat 1', gender:'M', age:8, lastSeen:'Apr 30', alertness:45, social:55, participation:40, focus:35, alerts:['Low focus throughout the session','Participation dropped in the second half'], notes:'Seemed distracted. Worth checking in privately.' },
+  { id:3,  name:'Sarra K.',     seat:'Row 1 – Seat 5', gender:'F', age:7, lastSeen:'Apr 30', alertness:91, social:85, participation:78, focus:90, alerts:[], notes:'Excellent engagement. Helped peers during group work.' },
+  { id:4,  name:'Omar T.',      seat:'Row 3 – Seat 2', gender:'M', age:8, lastSeen:'Apr 30', alertness:30, social:25, participation:20, focus:28, alerts:['Very low alertness — possible fatigue','Minimal social interaction','Participation critically low'], notes:'Significant disengagement. May need pastoral follow-up.' },
+  { id:5,  name:'Eya H.',       seat:'Row 2 – Seat 4', gender:'F', age:7, lastSeen:'Apr 30', alertness:68, social:72, participation:65, focus:60, alerts:[], notes:'Steady session. Slightly quieter than usual.' },
+  { id:6,  name:'Adam R.',      seat:'Row 3 – Seat 5', gender:'M', age:8, lastSeen:'Apr 30', alertness:55, social:40, participation:50, focus:42, alerts:['Social interaction below average'], notes:'Engaged with content but worked alone.' },
+  { id:7,  name:'Nour E.',      seat:'Row 1 – Seat 1', gender:'F', age:7, lastSeen:'Apr 30', alertness:78, social:90, participation:82, focus:75, alerts:[], notes:'Very social and collaborative. Natural group leader.' },
+  { id:8,  name:'Karim D.',     seat:'Row 2 – Seat 3', gender:'M', age:8, lastSeen:'Apr 30', alertness:60, social:58, participation:55, focus:48, alerts:['Focus dipped during lecture segment'], notes:'Moderate session. Focus varied across activities.' },
+  { id:9,  name:'Zeineb S.',    seat:'Row 1 – Seat 2', gender:'F', age:7, lastSeen:'Apr 30', alertness:85, social:80, participation:90, focus:88, alerts:[], notes:'Top performer this session. Very engaged throughout.' },
+  { id:10, name:'Mehdi L.',     seat:'Row 3 – Seat 4', gender:'M', age:7, lastSeen:'Apr 30', alertness:38, social:45, participation:35, focus:30, alerts:['Low focus detected','Alertness dropped significantly mid-session'], notes:'May be fatigued. Monitor over the next few sessions.' },
+  { id:11, name:'Yasmine F.',   seat:'Row 2 – Seat 5', gender:'F', age:8, lastSeen:'Apr 30', alertness:72, social:68, participation:70, focus:65, alerts:[], notes:'Consistent moderate engagement. No concerns.' },
+  { id:12, name:'Amine Z.',     seat:'Row 3 – Seat 1', gender:'M', age:8, lastSeen:'Apr 30', alertness:50, social:35, participation:45, focus:40, alerts:['Below-average social dynamics'], notes:'Quiet but attentive to teacher. Prefers individual work.' },
+];
+
+// ── Session date ────────────────────────────
+const now = new Date();
+document.getElementById('sessionDate').textContent = now.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+
+// ── Render summary strip ────────────────────
+function renderSummary(){
+  const strip = document.getElementById('summaryStrip');
+  METRICS.forEach(m => {
+    const avg = Math.round(STUDENTS.reduce((s,st) => s + st[m.key], 0) / STUDENTS.length);
+    const lv = levelTag(avg);
+    strip.innerHTML += `
+      <div class="summary-card">
+        <div class="summary-header">
+          <div class="summary-dot" style="background:${m.color}"></div>
+          <div class="summary-label">${m.label}</div>
+        </div>
+        <div class="summary-bar-track">
+          <div class="summary-bar-fill" style="width:${avg}%;background:${m.color}"></div>
+        </div>
+        <div class="summary-level" style="color:${lv.fg}">Class average: ${lv.text}</div>
+      </div>`;
+  });
+}
+
+// ── Render alerts ───────────────────────────
+function renderAlerts(){
+  const sec = document.getElementById('alertsSection');
+  const flagged = STUDENTS.filter(s => s.alerts.length > 0);
+  if(!flagged.length){ sec.style.display = 'none'; return; }
+
+  let html = '<div class="alerts-title">⚠ Attention needed</div>';
+  flagged.forEach(s => {
+    s.alerts.forEach(a => {
+      const isCritical = a.toLowerCase().includes('very low') || a.toLowerCase().includes('critically');
+      html += `<div class="alert-row ${isCritical ? '' : 'warn'}">
+        <span class="alert-icon">${isCritical ? '🔴' : '🟡'}</span>
+        <strong>${s.name}</strong> — ${a}
+      </div>`;
+    });
+  });
+  sec.innerHTML = html;
+}
+
+// ── Render student grid ─────────────────────
+function renderStudents(){
+  const grid = document.getElementById('studentGrid');
+  STUDENTS.forEach((s, i) => {
+    const initials = s.name.split(' ').map(w=>w[0]).join('');
+    const hasAlert = s.alerts.some(a => a.toLowerCase().includes('very low') || a.toLowerCase().includes('critically'));
+    const hasWarn  = !hasAlert && s.alerts.length > 0;
+
+    let barsHtml = '';
+    METRICS.forEach(m => {
+      const v = s[m.key];
+      const lv = levelTag(v);
+      barsHtml += `
+        <div class="metric-row">
+          <span class="metric-icon">${m.icon}</span>
+          <div class="metric-track">
+            <div class="metric-fill" style="width:${v}%;background:${m.color}"></div>
+          </div>
+        </div>`;
+    });
+
+    grid.innerHTML += `
+      <div class="student-card ${hasAlert?'has-alert':''} ${hasWarn?'has-warn':''}" onclick="openDetail(${s.id})">
+        <div class="tooltip">
+          <div class="tooltip-line"><span class="tooltip-label">Name</span> ${s.name}</div>
+          <div class="tooltip-line"><span class="tooltip-label">Seat</span> ${s.seat}</div>
+          <div class="tooltip-line"><span class="tooltip-label">Age</span> ${s.age} · ${s.gender}</div>
+          <div class="tooltip-line"><span class="tooltip-label">Last seen</span> ${s.lastSeen}</div>
+        </div>
+        <div class="student-top">
+          <div class="student-avatar" style="background:${avatarBg(i)}">${initials}</div>
+          <div>
+            <div class="student-name">${s.name}</div>
+            <div class="student-seat">${s.seat}</div>
+          </div>
+        </div>
+        <div class="metric-bars">${barsHtml}</div>
+      </div>`;
+  });
+}
+
+// ── Detail panel ────────────────────────────
+function openDetail(id){
+  const s = STUDENTS.find(st => st.id === id);
+  if(!s) return;
+  const initials = s.name.split(' ').map(w=>w[0]).join('');
+  const idx = STUDENTS.indexOf(s);
+
+  let metricsHtml = '';
+  METRICS.forEach(m => {
+    const v = s[m.key];
+    const lv = levelTag(v);
+    const desc = v >= 75 ? 'Performing well' : v >= 45 ? 'Room for improvement' : 'Needs attention';
+    metricsHtml += `
+      <div class="detail-metric">
+        <div class="detail-metric-dot" style="background:${m.color}"></div>
+        <div class="detail-metric-info">
+          <div class="detail-metric-label">${m.icon} ${m.label}</div>
+          <div class="detail-metric-desc">${desc}</div>
+          <div class="detail-metric-bar">
+            <div class="detail-metric-fill" style="width:${v}%;background:${m.color}"></div>
+          </div>
+        </div>
+        <div class="detail-level-tag" style="background:${lv.bg};color:${lv.fg}">${lv.text}</div>
+      </div>`;
+  });
+
+  let alertsHtml = '';
+  if(s.alerts.length){
+    alertsHtml = '<div class="detail-section-title">Alerts</div><div class="detail-alert-list">';
+    s.alerts.forEach(a => {
+      const isCritical = a.toLowerCase().includes('very low') || a.toLowerCase().includes('critically');
+      alertsHtml += `<div class="detail-alert-item" style="background:${isCritical?'var(--accent-glow)':'var(--amber-bg)'}">
+        <span>${isCritical?'🔴':'🟡'}</span> ${a}
+      </div>`;
+    });
+    alertsHtml += '</div>';
+  }
+
+  document.getElementById('detailContent').innerHTML = `
+    <div class="detail-avatar" style="background:${avatarBg(idx)}">${initials}</div>
+    <div class="detail-name">${s.name}</div>
+    <div class="detail-sub">${s.seat} · Age ${s.age} · ${s.gender === 'F' ? 'Female' : 'Male'} · Last seen ${s.lastSeen}</div>
+    <div class="detail-section-title">Behavioural Metrics</div>
+    ${metricsHtml}
+    ${alertsHtml}
+    <div class="detail-section-title">Session Notes</div>
+    <div class="detail-notes">${s.notes}</div>
+  `;
+
+  document.getElementById('overlay').classList.add('open');
+  // small delay so transition fires
+  requestAnimationFrame(() => document.getElementById('detailPanel').classList.add('open'));
+}
+
+function closeDetail(){
+  document.getElementById('detailPanel').classList.remove('open');
+  setTimeout(() => document.getElementById('overlay').classList.remove('open'), 320);
+}
+
+// ── Init ─────────────────────────────────────
+renderSummary();
+renderAlerts();
+renderStudents();
+</script>
+</body>
+</html>
