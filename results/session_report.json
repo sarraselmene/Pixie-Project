@@ -1,0 +1,174 @@
+{
+  "pixie_version": "1.0",
+  "model": "BiLSTM Auto-Encoder + KMeans",
+  "window_size": 50,
+  "stride": 1,
+  "fps": 27.12,
+  "cluster_mapping": {
+    "0": "Distracted / Daydreaming",
+    "1": "Engaged / Active",
+    "2": "Fatigued / Disengaged",
+    "3": "Social / Restless"
+  },
+  "session_stats": {
+    "n_predictions": 107951,
+    "session_duration_sec": 3982.3,
+    "global_engagement": 0.779,
+    "mean_confidence": 0.384,
+    "n_transitions": 31031,
+    "transition_rate_pct": 28.75,
+    "time_pct": {
+      "Distracted / Daydreaming": 10.0,
+      "Engaged / Active": 13.5,
+      "Fatigued / Disengaged": 7.8,
+      "Social / Restless": 68.7
+    },
+    "time_sec": {
+      "Distracted / Daydreaming": 397.7,
+      "Engaged / Active": 537.9,
+      "Fatigued / Disengaged": 309.3,
+      "Social / Restless": 2737.4
+    },
+    "inattention_segments": [
+      {
+        "start": 994.948,
+        "end": 998.378,
+        "duration": 3.47,
+        "type": "Fatigued / Disengaged"
+      },
+      {
+        "start": 1009.661,
+        "end": 1013.016,
+        "duration": 3.39,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1035.103,
+        "end": 1038.532,
+        "duration": 3.47,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1048.968,
+        "end": 1052.139,
+        "duration": 3.21,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1154.609,
+        "end": 1157.67,
+        "duration": 3.1,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1208.886,
+        "end": 1212.353,
+        "duration": 3.5,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1234.44,
+        "end": 1237.426,
+        "duration": 3.02,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1248.156,
+        "end": 1251.254,
+        "duration": 3.13,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1261.32,
+        "end": 1264.528,
+        "duration": 3.24,
+        "type": "Fatigued / Disengaged"
+      },
+      {
+        "start": 1288.09,
+        "end": 1291.224,
+        "duration": 3.17,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1313.975,
+        "end": 1317.072,
+        "duration": 3.13,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1353.577,
+        "end": 1356.932,
+        "duration": 3.39,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1408.186,
+        "end": 1411.541,
+        "duration": 3.39,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1420.133,
+        "end": 1426.032,
+        "duration": 5.94,
+        "type": "Fatigued / Disengaged"
+      },
+      {
+        "start": 1448.119,
+        "end": 1451.143,
+        "duration": 3.06,
+        "type": "Fatigued / Disengaged"
+      },
+      {
+        "start": 1473.599,
+        "end": 1477.249,
+        "duration": 3.69,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1487.021,
+        "end": 1491.187,
+        "duration": 4.2,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1501.77,
+        "end": 1505.236,
+        "duration": 3.5,
+        "type": "Fatigued / Disengaged"
+      },
+      {
+        "start": 1539.712,
+        "end": 1543.326,
+        "duration": 3.65,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 1553.024,
+        "end": 1556.785,
+        "duration": 3.8,
+        "type": "Engaged / Active"
+      },
+      {
+        "start": 3426.364,
+        "end": 3429.609,
+        "duration": 3.28,
+        "type": "Engaged / Active"
+      }
+    ],
+    "n_inattention_segments": 21
+  },
+  "summary": {
+    "engagement_level": "Élevé",
+    "engagement_score": 0.779,
+    "session_duration": "3982s",
+    "attentif_pct": 0,
+    "distrait_pct": 0,
+    "fatigue_pct": 0,
+    "actif_pct": 0,
+    "inattention_episodes": 21,
+    "state_transitions": 31031,
+    "interpretation": "Sur 3982s de session, l'engagement est élevé (78%). L'élève est attentif 0% du temps et présente 21 épisode(s) d'inattention prolongée."
+  }
+}

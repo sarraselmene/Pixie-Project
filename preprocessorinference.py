@@ -45,8 +45,9 @@ log = logging.getLogger("prepare_data")
 # ══════════════════════════════════════════════════════════════════════════════
 
 # Chemins par défaut (relatifs au répertoire d'exécution)
-DEFAULT_SCALER   = "artifacts/pixie_scaler.pkl"
-DEFAULT_FEATURES = "artifacts/pixie_feature_names.pkl"
+# Chemins par défaut (relatifs au répertoire d'exécution)
+DEFAULT_SCALER   = "pixie_scaler.pkl"
+DEFAULT_FEATURES = "pixie_feature_names.pkl"
 DEFAULT_OUTPUT   = "processed/final_features.npy"
 
 # Encodages catégoriels one-hot attendus par le modèle

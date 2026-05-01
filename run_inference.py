@@ -89,9 +89,10 @@ STRIDE       = 1       # pas de glissement (1 = prédiction à chaque frame)
 DEFAULT_FPS  = 27.12   # fps de la vidéo source (pour les timestamps)
 
 # Chemins par défaut
-DEFAULT_ENCODER = "/Users/sarahselmene/Desktop/LSTM/artifacts/pixie_encoder.keras"
-DEFAULT_KMEANS  = "/Users/sarahselmene/Desktop/LSTM/artifacts/pixie_kmeans_model.pkl"
-DEFAULT_OUTPUT  = "/Users/sarahselmene/Desktop/LSTM/results/"
+# Chemins par défaut
+DEFAULT_ENCODER = "pixie_encoder.keras"
+DEFAULT_KMEANS  = "pixie_kmeans_model.pkl"
+DEFAULT_OUTPUT  = "results/"
 
 # ── Mapping cluster → label sémantique ───────────────────────────────────────
 # Basé sur l'analyse des centroïdes KMeans dans l'espace latent.
