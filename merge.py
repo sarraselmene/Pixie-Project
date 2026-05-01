@@ -7,12 +7,18 @@ df_gaze = pd.read_csv('labeled_gaze_multi.csv')
 df_head = pd.read_csv('labeled_head_pose_multi.csv')
 df_segments = pd.read_csv('resultats_classifies_segments.csv')
 
-# 2. Création d'un référentiel de 1761 frames pour chaque track_id
+# 2. Création d'un référentiel dynamique pour chaque track_id
 # On récupère les track_ids uniques (ex: 1 et 2)
 track_ids = df_head['track_id'].unique()
-frames = np.arange(1761)  # 0 à 1760
+max_frame = int(max(
+    df_head['frame_id'].max(),
+    df_gaze['frame_id'].max(),
+    df_au['frame_id'].max(),
+    df_segments['end_frame'].max()
+))
+frames = np.arange(max_frame + 1)  # 0 à max_frame
 
-# Création d'une structure vide (1761 lignes par utilisateur)
+# Création d'une structure vide (nombre dynamique de lignes par utilisateur)
 base_rows = []
 for tid in track_ids:
     for f in frames:
@@ -32,8 +38,8 @@ df_segments_expanded = pd.DataFrame(expanded_segments)
 # Supprimer les colonnes de bornes devenues inutiles pour éviter la confusion
 df_segments_expanded = df_segments_expanded.drop(columns=['start_frame', 'end_frame'])
 
-# 4. Fusion séquentielle (Left Join sur la base de 1761 frames)
-# Cela garantit que vous avez exactement 1761 frames, même si certaines données manquent
+# 4. Fusion séquentielle (Left Join sur la base dynamique)
+# Cela garantit que vous avez exactement le bon nombre de frames, même si certaines données manquent
 print("Fusion en cours...")
 final_df = pd.merge(df_base, df_head, on=['frame_id', 'track_id'], how='left')
 final_df = pd.merge(final_df, df_gaze, on=['frame_id', 'track_id'], how='left', suffixes=('', '_gaze'))
@@ -47,4 +53,4 @@ final_df = final_df.fillna(method='ffill')
 
 # 6. Sauvegarde
 final_df.to_csv('raw_data.csv', index=False)
-print(f"Fichier prêt : 1761 frames générées par utilisateur.")
+print(f"Fichier prêt : {max_frame + 1} frames générées par utilisateur.")
