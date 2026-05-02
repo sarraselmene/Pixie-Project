@@ -6,7 +6,7 @@ LangGraph Node: lstm_inference
 PURPOSE:
     Runs inference using the trained BiLSTM-Autoencoder + KMeans models on 
     the preprocessed features to generate engagement scores and session stats.
-    Uses logic from run_inference.py.
+    Identity-aware: uses processed_metadata.csv to run per-student inference.
 """
 import os
 import sys
@@ -19,10 +19,12 @@ from run_inference import DEFAULT_ENCODER, DEFAULT_KMEANS
 def run_lstm_inference(state: dict) -> dict:
     work_dir = state.get("work_dir", ".")
     feat_npy = state.get("processed_features_npy", "")
+    meta_csv = state.get("processed_metadata_csv", "")
     
     print(f"\n{'='*60}")
     print(f"  [Node: lstm_inference]")
-    print(f"  Input: {feat_npy}")
+    print(f"  Input features : {feat_npy}")
+    print(f"  Input metadata : {meta_csv}")
     print(f"{'='*60}\n")
     
     if not feat_npy or not os.path.isfile(feat_npy):
@@ -43,11 +45,12 @@ def run_lstm_inference(state: dict) -> dict:
             encoder_path=encoder_path,
             kmeans_path=kmeans_path,
             output_dir=os.path.join(work_dir, "results"),
-            fps=27.12, # DEFAULT_FPS
-            batch_size=256
+            fps=27.12,
+            batch_size=256,
+            metadata_path=meta_csv,
         )
         
-        print(f"  [Node: lstm_inference] ✅ Inference completed successfully")
+        print(f"  [Node: lstm_inference] Done")
         
         return {
             "lstm_predictions_csv": results.get("csv_path", ""),
@@ -56,3 +59,4 @@ def run_lstm_inference(state: dict) -> dict:
         }
     except Exception as e:
         return {"errors": [f"[lstm_inference] Error: {e}"]}
+

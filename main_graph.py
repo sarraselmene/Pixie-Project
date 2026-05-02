@@ -1,16 +1,16 @@
 """
-main_graph.py — Pixie LangGraph v4 Pipeline Orchestrator
+main_graph.py -- Pixie LangGraph v5 Pipeline Orchestrator
 
 Pipeline:
-  video_input → yolo_pose → yolo_face ─┬─→ identity_resolver ─┐
-                                        ├─→ sixdrepnet ────────┤
-                                        └─→ openface ─────────┘
-                                                               ↓
-  sync_ids ─┬─→ preprocess_head ─→ label_head_pose ─┬─→ label_gaze ───────┐
-            ├─→ preprocess_body                      ├─→ label_au ─────────┤
-            ├─→ preprocess_au                        └─→ label_body ───────┤
-            └─→ preprocess_gaze                                            ↓
-                                                    merge → preprocessor → lstm → END
+  video_input -> yolo_pose -> yolo_face --+--> identity_resolver --+
+                                          +--> sixdrepnet ---------+
+                                          +--> openface -----------+
+                                                                   |
+  sync_ids --+--> preprocess_head -> label_head_pose --+--> label_gaze --------+
+             +--> preprocess_body                      +--> label_au ----------+
+             +--> preprocess_au                        +--> label_body --------+
+             +--> preprocess_gaze                                              |
+                                merge -> preprocessor -> lstm -> score_aggregation -> dashboard -> END
 """
 
 import argparse, os, sys, time, operator
@@ -43,6 +43,8 @@ from graph_nodes.label_body_node        import run_label_body
 from graph_nodes.merge_node           import run_merge
 from graph_nodes.preprocessor_node    import run_preprocessor
 from graph_nodes.lstm_inference_node  import run_lstm_inference
+from graph_nodes.score_aggregation_node import run_score_aggregation
+from graph_nodes.dashboard_visualization_node import run_dashboard_visualization
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -87,6 +89,11 @@ class PixieState(TypedDict, total=False):
     processed_features_npy: str
     processed_metadata_csv: str
     lstm_predictions_csv: str
+
+    # Score aggregation
+    session_id: Optional[int]
+    context_timeline_json: str
+    session_report_json: str
 
     # Error accumulator
     errors: Annotated[List[str], operator.add]
@@ -135,6 +142,8 @@ def build_graph():
     g.add_node("merge",              run_merge)
     g.add_node("preprocessor",       run_preprocessor)
     g.add_node("lstm",               run_lstm_inference)
+    g.add_node("score_aggregation",  run_score_aggregation)
+    g.add_node("dashboard",          run_dashboard_visualization)
 
     # ── Entry ─────────────────────────────────────────────────────
     g.set_entry_point("video_input")
@@ -168,10 +177,12 @@ def build_graph():
     g.add_edge("label_au",   "merge")
     g.add_edge("label_body", "merge")
 
-    # Sequential: merge → preprocessor → lstm → END
-    g.add_edge("merge",        "preprocessor")
-    g.add_edge("preprocessor", "lstm")
-    g.add_edge("lstm",         END)
+    # Sequential: merge -> preprocessor -> lstm -> score_aggregation -> dashboard -> END
+    g.add_edge("merge",              "preprocessor")
+    g.add_edge("preprocessor",       "lstm")
+    g.add_edge("lstm",               "score_aggregation")
+    g.add_edge("score_aggregation",  "dashboard")
+    g.add_edge("dashboard",          END)
 
     return g.compile()
 

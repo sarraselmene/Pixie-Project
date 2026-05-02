@@ -53,7 +53,8 @@ def run_preprocess_inference(state: dict) -> dict:
         # Also need to extract metadata for the LSTM node
         import pandas as pd
         df = pd.read_csv(csv_path)
-        meta = df[["frame_id", "track_id"]].copy() if "track_id" in df.columns else pd.DataFrame()
+        meta_cols = ["frame_id", "track_id", "persistent_id"]
+        meta = df[[c for c in meta_cols if c in df.columns]].copy()
         meta_csv = os.path.join(work_dir, "processed_metadata.csv")
         meta.to_csv(meta_csv, index=False)
         

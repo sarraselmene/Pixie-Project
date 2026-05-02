@@ -16,7 +16,7 @@ def _load(path, label, required=True):
 def run_merge(state: dict) -> dict:
     work_dir = state.get("work_dir", ".")
     output = os.path.join(work_dir, "full_analysis.csv")
-    join_key = ["frame_id", "track_id"]
+    join_key = ["frame_id", "track_id", "persistent_id"]
     print(f"\n{'='*60}\n  [Node: merge_datasets]\n{'='*60}\n")
     try:
         head = _load(state.get("labeled_head_csv",""), "head_pose")

@@ -199,9 +199,10 @@ class ModelLoader:
 
         return self.encoder.predict(windows, verbose=0).astype(np.float32)
 
-    def predict_clusters(self, codes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def predict_clusters(self, codes: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Assigne chaque code latent au cluster le plus proche.
+        Retourne aussi les probabilités softmax pour les 4 clusters.
 
         Args:
             codes : shape (batch, 32)
@@ -209,6 +210,7 @@ class ModelLoader:
         Returns:
             cluster_ids  : shape (batch,)  int
             confidences  : shape (batch,)  float [0,1]
+            probabilities: shape (batch, 4) float — softmax over inverse distances
         """
         cluster_ids = self.kmeans.predict(codes).astype(int)
 
@@ -223,7 +225,18 @@ class ModelLoader:
         d_max      = dists.max(axis=1)
         confidences = np.clip(1.0 - d_assigned / np.maximum(d_max, 1e-8), 0, 1)
 
-        return cluster_ids, confidences
+        # Softmax over inverse distances: closer cluster = higher probability
+        # Use negative distances as logits (closer = larger value)
+        neg_dists = -dists
+        # Temperature scaling for sharper/softer distributions
+        temperature = 1.0
+        scaled = neg_dists / temperature
+        # Numerically stable softmax
+        shifted = scaled - scaled.max(axis=1, keepdims=True)
+        exp_vals = np.exp(shifted)
+        probabilities = exp_vals / exp_vals.sum(axis=1, keepdims=True)  # (batch, 4)
+
+        return cluster_ids, confidences, probabilities
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -319,23 +332,33 @@ def run_inference_batched(
         codes = models.encode_batch(batch_windows)     # (B, 32)
 
         # ── Clustering ────────────────────────────────────────────────
-        cluster_ids, confidences = models.predict_clusters(codes)
+        cluster_ids, confidences, probabilities = models.predict_clusters(codes)
 
         # ── Assemblage des résultats ───────────────────────────────────
+        weights_arr = np.array([ENGAGEMENT_WEIGHTS.get(i, 0.5) for i in range(4)])
+
         for j in range(len(batch_windows)):
             fid        = int(batch_fids[j])
             cid        = int(cluster_ids[j])
             conf       = round(float(confidences[j]), 4)
             label      = CLUSTER_LABELS.get(cid, f"Cluster {cid}")
             timestamp  = round(fid / fps, 3)
+            probs      = probabilities[j]  # (4,)
+
+            # Softmax-weighted engagement score
+            eng_score  = round(float(np.dot(probs, weights_arr)), 4)
 
             results.append({
-                "frame_id":        fid,
-                "timestamp":       timestamp,
-                "cluster_id":      cid,
-                "label":           label,
-                "confidence":      conf,
-                "engagement_score": ENGAGEMENT_WEIGHTS.get(cid, 0.5),
+                "frame_id":          fid,
+                "timestamp":         timestamp,
+                "cluster_id":        cid,
+                "label":             label,
+                "confidence":        conf,
+                "prob_distracted":   round(float(probs[0]), 4),
+                "prob_engaged":      round(float(probs[1]), 4),
+                "prob_fatigued":     round(float(probs[2]), 4),
+                "prob_social":       round(float(probs[3]), 4),
+                "engagement_score":  eng_score,
             })
 
         # ── Progression ───────────────────────────────────────────────
@@ -402,9 +425,9 @@ def compute_session_stats(results: list[dict], fps: float, total_frames: int) ->
     inattention_segments = []
     i = 0
     while i < n:
-        if results[i]["cluster_id"] in (1, 2):  # Distrait ou Fatigue
+        if results[i]["cluster_id"] in (0, 2):  # Distrait ou Fatigue
             j = i
-            while j < n and results[j]["cluster_id"] in (1, 2):
+            while j < n and results[j]["cluster_id"] in (0, 2):
                 j += 1
             duration = round((results[j-1]["timestamp"] - results[i]["timestamp"]) + 1/fps, 2)
             if duration >= 3.0:
@@ -579,17 +602,21 @@ def run(
     output_dir:   str = DEFAULT_OUTPUT,
     fps:          float = DEFAULT_FPS,
     batch_size:   int   = 256,
+    metadata_path: str  = "",
 ) -> dict:
     """
     Pipeline complet d'inférence offline.
+    Identity-aware: if metadata_path is provided (CSV with frame_id, track_id),
+    inference runs per-student to avoid cross-contamination in sliding windows.
 
     Args:
-        data_path    : chemin vers final_features.npy (sortie de prepare_data.py)
-        encoder_path : chemin vers pixie_encoder.keras
-        kmeans_path  : chemin vers pixie_kmeans_model.pkl
-        output_dir   : répertoire de sortie des résultats
-        fps          : fps de la vidéo source
-        batch_size   : taille des lots pour l'encodeur
+        data_path     : chemin vers final_features.npy (sortie de prepare_data.py)
+        encoder_path  : chemin vers pixie_encoder.keras
+        kmeans_path   : chemin vers pixie_kmeans_model.pkl
+        output_dir    : répertoire de sortie des résultats
+        fps           : fps de la vidéo source
+        batch_size    : taille des lots pour l'encodeur
+        metadata_path : (optional) CSV with frame_id, track_id columns
 
     Returns:
         dict avec "predictions", "session_stats", "csv_path", "json_path"
@@ -597,58 +624,127 @@ def run(
     t_global = time.perf_counter()
 
     log.info("=" * 60)
-    log.info("  PIXIE — INFÉRENCE OFFLINE BATCH")
+    log.info("  PIXIE -- INFERENCE OFFLINE BATCH")
     log.info("=" * 60)
     log.info(f"  Device   : {log_device}")
     log.info(f"  Window   : {WINDOW_SIZE} frames  |  Stride : {STRIDE}")
     log.info(f"  FPS      : {fps}")
 
-    # ── 1. Chargement des données préparées ───────────────────────────────
-    log.info(f"Chargement des données : {data_path}")
+    # ── 1. Load prepared data ─────────────────────────────────────────────
+    log.info(f"Loading data: {data_path}")
 
     if not os.path.isfile(data_path):
         raise FileNotFoundError(
-            f"Données introuvables : {data_path}\n"
-            f"Lancez d'abord : python prepare_data.py --input votre_csv.csv"
+            f"Data not found: {data_path}\n"
+            f"Run first: python prepare_data.py --input your_csv.csv"
         )
 
-  
-    # Load the numpy file
     data = np.load(data_path)
-
-    # If the data is a structured array or a record array, 
-    # you can convert it directly to a DataFrame:
     df = pd.DataFrame(data)
-    # On convertit en numpy après avoir enlevé les colonnes de texte si nécessaire
     X = df.select_dtypes(include=[np.number]).values.astype(np.float32)
-    log.info(f"  Shape    : {X.shape}  (frames × features)")
-    log.info(f"  Durée    : {len(X)/fps:.1f}s  @ {fps} fps")
+    log.info(f"  Shape    : {X.shape}  (frames x features)")
+    log.info(f"  Duration : {len(X)/fps:.1f}s  @ {fps} fps")
 
-    # ── 2. Chargement des modèles ─────────────────────────────────────────
+    # ── 2. Load metadata (identity mapping) ───────────────────────────────
+    meta_df = None
+    if metadata_path and os.path.isfile(metadata_path):
+        meta_df = pd.read_csv(metadata_path)
+        if "track_id" in meta_df.columns:
+            unique_tracks = sorted(meta_df["track_id"].unique())
+            log.info(f"  Identity-aware mode: {len(unique_tracks)} students detected")
+            log.info(f"  Track IDs: {unique_tracks}")
+        else:
+            log.info("  Metadata found but no track_id column -- falling back to single-blob mode")
+            meta_df = None
+    else:
+        log.info("  No metadata -- single-blob mode (all frames treated as one student)")
+
+    # ── 3. Load models ────────────────────────────────────────────────────
     models = ModelLoader(encoder_path, kmeans_path)
 
-    # ── 3. Génération des fenêtres glissantes ─────────────────────────────
-    windows, frame_ids = sliding_windows(X, WINDOW_SIZE, STRIDE)
+    # ── 4. Run inference (per-track or single-blob) ───────────────────────
+    all_results = []
 
-    # ── 4. Inférence par lots ─────────────────────────────────────────────
-    results = run_inference_batched(windows, frame_ids, models, fps, batch_size)
+    if meta_df is not None and "track_id" in meta_df.columns:
+        # ── IDENTITY-AWARE: run sliding windows per student ───────────
+        unique_tracks = sorted(meta_df["track_id"].unique())
 
-    # ── 5. Statistiques de session ────────────────────────────────────────
-    log.info("Calcul des statistiques de session...")
-    session_stats = compute_session_stats(results, fps, len(X))
+        for track_id in unique_tracks:
+            track_mask = (meta_df["track_id"] == track_id).values
+            X_track = X[track_mask]
+
+            if len(X_track) < WINDOW_SIZE:
+                log.info(f"  Track {track_id}: only {len(X_track)} frames "
+                         f"(need {WINDOW_SIZE}) -- skipping")
+                continue
+
+            log.info(f"  Track {track_id}: {len(X_track)} frames -- generating windows...")
+
+            # Get original frame_ids and persistent_ids for this track
+            track_meta = meta_df[track_mask]
+            track_frame_ids_orig = track_meta["frame_id"].values
+            
+            # Map track_id to persistent_id (take first one, should be same for whole track)
+            persistent_id = "unknown"
+            if "persistent_id" in track_meta.columns:
+                persistent_id = track_meta["persistent_id"].iloc[0]
+
+            windows, win_local_ids = sliding_windows(X_track, WINDOW_SIZE, STRIDE)
+            track_results = run_inference_batched(windows, win_local_ids, models, fps, batch_size)
+
+            # Map local window center indices back to original frame_ids
+            # and tag every result with the track_id and persistent_id
+            for r in track_results:
+                local_idx = r["frame_id"]
+                if local_idx < len(track_frame_ids_orig):
+                    r["frame_id"] = int(track_frame_ids_orig[local_idx])
+                    r["timestamp"] = round(r["frame_id"] / fps, 3)
+                r["track_id"] = int(track_id)
+                r["persistent_id"] = persistent_id
+
+            all_results.extend(track_results)
+            log.info(f"  Track {track_id} ({persistent_id}): {len(track_results)} predictions")
+
+        # Sort by frame_id then track_id for clean output
+        all_results.sort(key=lambda r: (r["frame_id"], r.get("track_id", 0)))
+
+    else:
+        # ── LEGACY: single-blob mode (no identity) ───────────────────
+        windows, frame_ids = sliding_windows(X, WINDOW_SIZE, STRIDE)
+        all_results = run_inference_batched(windows, frame_ids, models, fps, batch_size)
+        # Add a default track_id and persistent_id for consistency
+        for r in all_results:
+            r["track_id"] = 0
+            r["persistent_id"] = "unknown"
+
+    # ── 5. Session statistics ─────────────────────────────────────────────
+    log.info("Computing session statistics...")
+    session_stats = compute_session_stats(all_results, fps, len(X))
+
+    # Add per-student stats if identity-aware
+    if meta_df is not None and "track_id" in meta_df.columns:
+        student_stats = {}
+        tracks_in_results = set(r.get("track_id", 0) for r in all_results)
+        for tid in sorted(tracks_in_results):
+            track_results = [r for r in all_results if r.get("track_id") == tid]
+            if track_results:
+                track_frames = sum(1 for m in meta_df["track_id"] if m == tid)
+                student_stats[str(tid)] = compute_session_stats(track_results, fps, track_frames)
+        session_stats["per_student"] = student_stats
+        session_stats["n_students"] = len(student_stats)
 
     # ── 6. Export ─────────────────────────────────────────────────────────
-    log.info(f"Export des résultats → {output_dir}")
-    csv_path, json_path = export_results(results, session_stats, output_dir, fps)
+    log.info(f"Exporting results -> {output_dir}")
+    csv_path, json_path = export_results(all_results, session_stats, output_dir, fps)
 
-    # ── 7. Rapport console ────────────────────────────────────────────────
+    # ── 7. Console report ─────────────────────────────────────────────────
     print_report(session_stats, json_path, csv_path)
 
     elapsed = time.perf_counter() - t_global
-    log.info(f"Pipeline complet en {elapsed:.2f}s")
+    log.info(f"Pipeline complete in {elapsed:.2f}s")
 
     return {
-        "predictions":   results,
+        "predictions":   all_results,
         "session_stats": session_stats,
         "csv_path":      csv_path,
         "json_path":     json_path,
@@ -676,6 +772,8 @@ def _parse() -> argparse.Namespace:
                    help="FPS de la vidéo source")
     p.add_argument("--batch-size",    type=int, default=256,
                    help="Taille des lots pour l'encodeur")
+    p.add_argument("--metadata", "-m", default="",
+                   help="CSV with frame_id, track_id (enables per-student inference)")
     p.add_argument("--verbose", "-v", action="store_true",
                    help="Log DEBUG")
     return p.parse_args()
@@ -688,14 +786,16 @@ if __name__ == "__main__":
 
     try:
         run(
-            data_path    = args.data,
-            encoder_path = args.encoder,
-            kmeans_path  = args.kmeans,
-            output_dir   = args.output,
-            fps          = args.fps,
-            batch_size   = args.batch_size,
+            data_path     = args.data,
+            encoder_path  = args.encoder,
+            kmeans_path   = args.kmeans,
+            output_dir    = args.output,
+            fps           = args.fps,
+            batch_size    = args.batch_size,
+            metadata_path = args.metadata,
         )
     except Exception as exc:
         log.error(f"Erreur fatale : {exc}")
         import traceback; traceback.print_exc()
         sys.exit(1)
+
