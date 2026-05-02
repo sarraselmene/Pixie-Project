@@ -41,7 +41,7 @@ from graph_nodes.label_action_units_node import run_label_au
 from graph_nodes.label_body_node        import run_label_body
 
 from graph_nodes.merge_node           import run_merge
-from graph_nodes.preprocessor_node    import run_preprocessor
+from graph_nodes.preprocess_inference_node import run_preprocess_inference
 from graph_nodes.lstm_inference_node  import run_lstm_inference
 from graph_nodes.score_aggregation_node import run_score_aggregation
 from graph_nodes.dashboard_visualization_node import run_dashboard_visualization
@@ -140,7 +140,7 @@ def build_graph():
     g.add_node("label_au",           run_label_au)
     g.add_node("label_body",         run_label_body)
     g.add_node("merge",              run_merge)
-    g.add_node("preprocessor",       run_preprocessor)
+    g.add_node("preprocessor",       run_preprocess_inference)
     g.add_node("lstm",               run_lstm_inference)
     g.add_node("score_aggregation",  run_score_aggregation)
     g.add_node("dashboard",          run_dashboard_visualization)
