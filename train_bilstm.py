@@ -178,9 +178,9 @@ def configure_device() -> str:
         device = "CPU"
 
     # TF_METAL plugin detection
+    # (Removed tensorflow_metal import as it's Mac-only and causes errors on Windows)
     try:
-        import tensorflow_metal   # noqa: F401
-        device = "Apple Silicon (tensorflow-metal)"
+        pass
     except ImportError:
         pass
 
