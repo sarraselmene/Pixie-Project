@@ -42,7 +42,7 @@ from graph_nodes.label_body_node        import run_label_body
 
 from graph_nodes.merge_node           import run_merge
 from graph_nodes.preprocessor_node    import run_preprocessor
-from graph_nodes.lstm_node            import run_lstm_inference
+from graph_nodes.lstm_inference_node  import run_lstm_inference
 
 
 # ══════════════════════════════════════════════════════════════════
