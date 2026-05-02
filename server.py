@@ -80,7 +80,48 @@ def init_db():
             persistent_id   TEXT    UNIQUE NOT NULL,
             name            TEXT    DEFAULT '',
             class_name      TEXT    DEFAULT '',
+            photo_path      TEXT    DEFAULT '',
             enrollment_date TEXT    DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS student_session_scores (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id          INTEGER NOT NULL REFERENCES sessions(id),
+            persistent_id       TEXT    NOT NULL,
+            name                TEXT    DEFAULT '',
+            present             INTEGER DEFAULT 1,
+            engagement_score    REAL    DEFAULT 0,
+            distracted_pct      REAL    DEFAULT 0,
+            engaged_pct         REAL    DEFAULT 0,
+            fatigued_pct        REAL    DEFAULT 0,
+            social_pct          REAL    DEFAULT 0,
+            dominant_state      TEXT    DEFAULT '',
+            trend               TEXT    DEFAULT 'stable',
+            n_transitions       INTEGER DEFAULT 0,
+            alerts_json         TEXT    DEFAULT '[]',
+            context_scores_json TEXT    DEFAULT '{}',
+            created_at          TEXT    DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(session_id, persistent_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS school_config (
+            key     TEXT PRIMARY KEY,
+            value   TEXT DEFAULT ''
+        );
+
+        CREATE TABLE IF NOT EXISTS teachers (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            name        TEXT    NOT NULL,
+            email       TEXT    DEFAULT '',
+            created_at  TEXT    DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS classes (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            name            TEXT    UNIQUE NOT NULL,
+            academic_year   TEXT    DEFAULT '',
+            teacher_id      INTEGER REFERENCES teachers(id),
+            created_at      TEXT    DEFAULT CURRENT_TIMESTAMP
         );
     """)
     db.commit()
@@ -96,6 +137,12 @@ def init_db():
 def index():
     """Serve the recording screen."""
     return send_from_directory(ROOT_DIR, "recording_screen.html")
+
+
+@app.route("/admin")
+def admin_page():
+    """Serve the admin dashboard."""
+    return send_from_directory(ROOT_DIR, "admin_dashboard.html")
 
 
 @app.route("/dashboard")
@@ -286,6 +333,309 @@ def api_sessions_list():
     return jsonify({"sessions": [dict(s) for s in sessions]})
 
 
+@app.route("/api/students", methods=["GET"])
+def api_students_list():
+    """List all enrolled students."""
+    db = get_db()
+    students = db.execute("SELECT * FROM students ORDER BY name").fetchall()
+    db.close()
+    return jsonify({"students": [dict(s) for s in students]})
+
+
+@app.route("/api/session/<int:session_id>/students", methods=["GET"])
+def api_session_students(session_id):
+    """Get per-student scores for a session, with names resolved."""
+    db = get_db()
+
+    rows = db.execute("""
+        SELECT ss.*, s.name as student_name, s.photo_path
+        FROM student_session_scores ss
+        LEFT JOIN students s ON ss.persistent_id = s.persistent_id
+        WHERE ss.session_id = ?
+        ORDER BY ss.engagement_score DESC
+    """, (session_id,)).fetchall()
+
+    db.close()
+
+    students = []
+    for row in rows:
+        d = dict(row)
+        # Resolve name: prefer students table, fallback to stored name, then persistent_id
+        d["display_name"] = d.get("student_name") or d.get("name") or d.get("persistent_id", "Unknown")
+        students.append(d)
+
+    return jsonify({"students": students})
+
+
+@app.route("/api/session/<int:session_id>/full", methods=["GET"])
+def api_session_full(session_id):
+    """
+    Full session data for the dashboard: session info, segments,
+    class-level scores, per-student scores, and the session report JSON.
+    """
+    db = get_db()
+
+    session = db.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    if not session:
+        db.close()
+        return jsonify({"error": "Session not found"}), 404
+
+    segments = db.execute(
+        "SELECT context, start_sec, end_sec FROM context_segments WHERE session_id = ? ORDER BY start_sec",
+        (session_id,),
+    ).fetchall()
+
+    scores = db.execute(
+        "SELECT * FROM session_scores WHERE session_id = ?",
+        (session_id,),
+    ).fetchall()
+
+    student_rows = db.execute("""
+        SELECT ss.*, s.name as student_name, s.photo_path
+        FROM student_session_scores ss
+        LEFT JOIN students s ON ss.persistent_id = s.persistent_id
+        WHERE ss.session_id = ?
+        ORDER BY ss.engagement_score DESC
+    """, (session_id,)).fetchall()
+
+    db.close()
+
+    students = []
+    for row in student_rows:
+        d = dict(row)
+        d["display_name"] = d.get("student_name") or d.get("name") or d.get("persistent_id", "Unknown")
+        students.append(d)
+
+    # Load session_report.json if available
+    report = {}
+    session_dict = dict(session)
+    report_json_path = ""
+    for sc in scores:
+        rj = dict(sc).get("report_json", "")
+        if rj and os.path.isfile(rj):
+            report_json_path = rj
+            break
+
+    if report_json_path:
+        try:
+            with open(report_json_path, "r", encoding="utf-8") as f:
+                report = json.load(f)
+        except Exception:
+            pass
+
+    return jsonify({
+        "session": session_dict,
+        "segments": [dict(s) for s in segments],
+        "scores": [dict(s) for s in scores],
+        "students": students,
+        "report": report,
+    })
+
+
+# ══════════════════════════════════════════════════════════════════
+# API — Admin (School, Teachers, Classes, Enrollment)
+# ══════════════════════════════════════════════════════════════════
+
+@app.route("/api/admin/config", methods=["GET"])
+def api_admin_config_get():
+    """Get all school config key-value pairs."""
+    db = get_db()
+    rows = db.execute("SELECT key, value FROM school_config").fetchall()
+    db.close()
+    return jsonify({r["key"]: r["value"] for r in rows})
+
+
+@app.route("/api/admin/config", methods=["POST"])
+def api_admin_config_set():
+    """Set school config values. Body: {key: value, ...}"""
+    data = request.get_json(force=True, silent=True) or {}
+    db = get_db()
+    for k, v in data.items():
+        db.execute("INSERT OR REPLACE INTO school_config (key, value) VALUES (?, ?)", (k, str(v)))
+    db.commit()
+    db.close()
+    return jsonify({"ok": True})
+
+
+# ── Teachers ──
+
+@app.route("/api/admin/teachers", methods=["GET"])
+def api_teachers_list():
+    db = get_db()
+    rows = db.execute("SELECT * FROM teachers ORDER BY name").fetchall()
+    db.close()
+    return jsonify({"teachers": [dict(r) for r in rows]})
+
+
+@app.route("/api/admin/teachers", methods=["POST"])
+def api_teacher_create():
+    data = request.get_json(force=True, silent=True) or {}
+    name = data.get("name", "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+    db = get_db()
+    cur = db.execute("INSERT INTO teachers (name, email) VALUES (?, ?)", (name, data.get("email", "")))
+    db.commit()
+    tid = cur.lastrowid
+    db.close()
+    return jsonify({"id": tid, "name": name})
+
+
+@app.route("/api/admin/teachers/<int:tid>", methods=["DELETE"])
+def api_teacher_delete(tid):
+    db = get_db()
+    db.execute("DELETE FROM teachers WHERE id = ?", (tid,))
+    db.commit()
+    db.close()
+    return jsonify({"ok": True})
+
+
+# ── Classes ──
+
+@app.route("/api/admin/classes", methods=["GET"])
+def api_classes_list():
+    db = get_db()
+    rows = db.execute("""
+        SELECT c.*, t.name as teacher_name
+        FROM classes c LEFT JOIN teachers t ON c.teacher_id = t.id
+        ORDER BY c.name
+    """).fetchall()
+    db.close()
+    return jsonify({"classes": [dict(r) for r in rows]})
+
+
+@app.route("/api/admin/classes", methods=["POST"])
+def api_class_create():
+    data = request.get_json(force=True, silent=True) or {}
+    name = data.get("name", "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+    db = get_db()
+    try:
+        cur = db.execute(
+            "INSERT INTO classes (name, academic_year, teacher_id) VALUES (?, ?, ?)",
+            (name, data.get("academic_year", ""), data.get("teacher_id"))
+        )
+        db.commit()
+        cid = cur.lastrowid
+    except sqlite3.IntegrityError:
+        db.close()
+        return jsonify({"error": f"Class '{name}' already exists"}), 409
+    db.close()
+    return jsonify({"id": cid, "name": name})
+
+
+@app.route("/api/admin/classes/<int:cid>", methods=["DELETE"])
+def api_class_delete(cid):
+    db = get_db()
+    db.execute("DELETE FROM classes WHERE id = ?", (cid,))
+    db.commit()
+    db.close()
+    return jsonify({"ok": True})
+
+
+# ── Student Enrollment ──
+
+@app.route("/api/admin/students", methods=["GET"])
+def api_admin_students():
+    db = get_db()
+    rows = db.execute("SELECT * FROM students ORDER BY name").fetchall()
+    db.close()
+    return jsonify({"students": [dict(r) for r in rows]})
+
+
+@app.route("/api/admin/students", methods=["POST"])
+def api_admin_student_create():
+    """Register a student manually (without face enrollment)."""
+    data = request.get_json(force=True, silent=True) or {}
+    name = data.get("name", "").strip()
+    class_name = data.get("class_name", "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+
+    db = get_db()
+    # Generate next persistent_id
+    row = db.execute("SELECT COUNT(*) as cnt FROM students").fetchone()
+    idx = (row["cnt"] or 0) + 1
+    persistent_id = f"student_{idx:03d}"
+
+    try:
+        db.execute(
+            "INSERT INTO students (persistent_id, name, class_name, photo_path) VALUES (?, ?, ?, ?)",
+            (persistent_id, name, class_name, data.get("photo_path", ""))
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.close()
+        return jsonify({"error": "Student already exists"}), 409
+    db.close()
+    return jsonify({"persistent_id": persistent_id, "name": name})
+
+
+@app.route("/api/admin/students/<pid>", methods=["DELETE"])
+def api_admin_student_delete(pid):
+    db = get_db()
+    db.execute("DELETE FROM students WHERE persistent_id = ?", (pid,))
+    db.commit()
+    db.close()
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/students/upload-photo", methods=["POST"])
+def api_upload_photo():
+    """Upload a student photo for face enrollment."""
+    student_name = request.form.get("student_name", "").strip()
+    if not student_name:
+        return jsonify({"error": "student_name is required"}), 400
+
+    if "photo" not in request.files:
+        return jsonify({"error": "No photo file provided"}), 400
+
+    photo = request.files["photo"]
+    if not photo.filename:
+        return jsonify({"error": "Empty filename"}), 400
+
+    # Save to enrollment directory
+    enrollment_dir = os.path.join(ROOT_DIR, "enrollment", student_name)
+    os.makedirs(enrollment_dir, exist_ok=True)
+
+    # Generate unique filename
+    ext = os.path.splitext(photo.filename)[1] or ".jpg"
+    import uuid
+    fname = f"{uuid.uuid4().hex[:8]}{ext}"
+    save_path = os.path.join(enrollment_dir, fname)
+    photo.save(save_path)
+
+    print(f"  [Admin] Photo saved: {save_path}")
+    return jsonify({"ok": True, "path": save_path, "student_name": student_name})
+
+
+@app.route("/api/admin/enroll", methods=["POST"])
+def api_trigger_enrollment():
+    """Trigger the face enrollment pipeline."""
+    import subprocess
+    import sys
+
+    print("  [Admin] Triggering enrollment pipeline...")
+    try:
+        result = subprocess.run(
+            [sys.executable, os.path.join(ROOT_DIR, "enroll_students.py")],
+            capture_output=True, text=True, timeout=120, cwd=ROOT_DIR
+        )
+        output = result.stdout + result.stderr
+        success = result.returncode == 0
+        print(f"  [Admin] Enrollment {'succeeded' if success else 'failed'}")
+        return jsonify({"ok": success, "output": output})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/enrollment/<path:filepath>")
+def serve_enrollment_photo(filepath):
+    """Serve enrollment photos for the admin dashboard."""
+    return send_from_directory(os.path.join(ROOT_DIR, "enrollment"), filepath)
+
+
 # ══════════════════════════════════════════════════════════════════
 # MAIN
 # ══════════════════════════════════════════════════════════════════
@@ -297,7 +647,8 @@ if __name__ == "__main__":
     print("  PIXIE -- Flask Server")
     print("=" * 58)
     print("  Recording Screen : http://localhost:5000/")
-    print("  Dashboard        : http://localhost:5000/dashboard")
+    print("  Admin Dashboard  : http://localhost:5000/admin")
+    print("  Session Dashboard: http://localhost:5000/dashboard")
     print("  API              : http://localhost:5000/api/...")
     print("=" * 58)
     print("")

@@ -11,6 +11,9 @@ except ImportError:
 
 from config import IdentityConfig
 
+# Path to the analytics database (same as server.py uses)
+PIXIE_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pixie.db")
+
 def l2_normalize(x):
     norm = np.linalg.norm(x)
     if norm == 0:
@@ -31,6 +34,44 @@ def init_db(db_path):
     """)
     conn.commit()
     return conn
+
+
+def sync_to_pixie_db(enrolled_students):
+    """
+    Sync enrolled students into pixie.db so the dashboard
+    can resolve persistent_id -> name.
+    """
+    if not enrolled_students:
+        return
+
+    try:
+        db = sqlite3.connect(PIXIE_DB_PATH)
+        db.execute("PRAGMA foreign_keys=ON")
+
+        # Ensure students table exists
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS students (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                persistent_id   TEXT    UNIQUE NOT NULL,
+                name            TEXT    DEFAULT '',
+                class_name      TEXT    DEFAULT '',
+                photo_path      TEXT    DEFAULT '',
+                enrollment_date TEXT    DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        for s in enrolled_students:
+            db.execute("""
+                INSERT OR REPLACE INTO students (persistent_id, name, class_name, photo_path)
+                VALUES (?, ?, ?, ?)
+            """, (s["persistent_id"], s["name"], s["class_name"], s["photo_path"]))
+
+        db.commit()
+        db.close()
+        print(f"[INFO] Synced {len(enrolled_students)} students to {PIXIE_DB_PATH}")
+    except Exception as e:
+        print(f"[WARN] Failed to sync to pixie.db: {e}")
+
 
 def main():
     if FaceAnalysis is None:
@@ -56,6 +97,9 @@ def main():
         return
 
     print(f"[INFO] Found {len(student_folders)} student folders.")
+
+    # Collect enrolled students for pixie.db sync
+    enrolled_students = []
     
     for idx, student_name in enumerate(student_folders):
         student_path = os.path.join(enrollment_dir, student_name)
@@ -99,19 +143,33 @@ def main():
             avg_embedding = np.mean(embeddings, axis=0)
             final_embedding = l2_normalize(avg_embedding)
             
-            # Save to Database
+            # Save to students.db (identity resolver)
             cursor.execute("""
                 INSERT OR REPLACE INTO identities (persistent_id, name, embedding, photo_path)
                 VALUES (?, ?, ?, ?)
             """, (persistent_id, student_name, final_embedding.tobytes(), representative_photo))
             
             conn.commit()
+
+            # Collect for pixie.db sync
+            enrolled_students.append({
+                "persistent_id": persistent_id,
+                "name": student_name,
+                "class_name": "",  # Can be set via config or CLI later
+                "photo_path": representative_photo or "",
+            })
+
             print(f"  + Enrolled successfully.")
         else:
             print(f"  ! Failed to extract embeddings for {student_name}.")
 
     conn.close()
+
+    # Sync all enrolled students to pixie.db
+    sync_to_pixie_db(enrolled_students)
+
     print("[INFO] Enrollment complete.")
 
 if __name__ == "__main__":
     main()
+

@@ -148,7 +148,7 @@ def run_score_aggregation(state: dict) -> dict:
 
     # ── Save to DB if session_id is available ─────────────────────
     if session_id and os.path.isfile(DB_PATH):
-        _save_scores_to_db(session_id, session_summary, context_scores, csv_path, json_path)
+        _save_scores_to_db(session_id, session_summary, context_scores, student_scores, csv_path, json_path)
         print(f"  Scores saved to DB for session #{session_id}")
 
     print(f"  [Node: score_aggregation] Done!")
@@ -441,8 +441,8 @@ def _find_inattention(df, min_duration=3.0):
     return segments
 
 
-def _save_scores_to_db(session_id, session_summary, context_scores, csv_path, json_path):
-    """Save aggregated scores to pixie.db."""
+def _save_scores_to_db(session_id, session_summary, context_scores, student_scores, csv_path, json_path):
+    """Save aggregated scores to pixie.db, including per-student rows."""
     try:
         db = sqlite3.connect(DB_PATH)
         db.execute("PRAGMA foreign_keys=ON")
@@ -480,6 +480,82 @@ def _save_scores_to_db(session_id, session_summary, context_scores, csv_path, js
                 csv_path,
                 json_path,
             ))
+
+        # Ensure student_session_scores table exists
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS student_session_scores (
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id          INTEGER NOT NULL REFERENCES sessions(id),
+                persistent_id       TEXT    NOT NULL,
+                name                TEXT    DEFAULT '',
+                present             INTEGER DEFAULT 1,
+                engagement_score    REAL    DEFAULT 0,
+                distracted_pct      REAL    DEFAULT 0,
+                engaged_pct         REAL    DEFAULT 0,
+                fatigued_pct        REAL    DEFAULT 0,
+                social_pct          REAL    DEFAULT 0,
+                dominant_state      TEXT    DEFAULT '',
+                trend               TEXT    DEFAULT 'stable',
+                n_transitions       INTEGER DEFAULT 0,
+                alerts_json         TEXT    DEFAULT '[]',
+                context_scores_json TEXT    DEFAULT '{}',
+                created_at          TEXT    DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(session_id, persistent_id)
+            )
+        """)
+
+        # Save per-student scores (detected students)
+        detected_pids = set()
+        for ss in student_scores:
+            pid = ss.get("persistent_id", f"track_{ss.get('track_id', 0)}")
+            detected_pids.add(pid)
+
+            # Resolve name from students table
+            name_row = db.execute(
+                "SELECT name FROM students WHERE persistent_id = ?", (pid,)
+            ).fetchone()
+            student_name = name_row[0] if name_row else pid
+
+            # Build context scores JSON
+            ctx_json = json.dumps(ss.get("per_context", []))
+
+            # Build alerts JSON from inattention segments
+            alerts = ss.get("inattention_segments", [])
+            alerts_json_str = json.dumps(alerts)
+
+            td = ss.get("time_distribution", {})
+            db.execute("""
+                INSERT OR REPLACE INTO student_session_scores
+                (session_id, persistent_id, name, present,
+                 engagement_score, distracted_pct, engaged_pct, fatigued_pct, social_pct,
+                 dominant_state, trend, n_transitions, alerts_json, context_scores_json)
+                VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                session_id, pid, student_name,
+                ss.get("engagement_score", 0),
+                td.get("distracted_pct", 0),
+                td.get("engaged_pct", 0),
+                td.get("fatigued_pct", 0),
+                td.get("social_pct", 0),
+                ss.get("dominant_state", ""),
+                ss.get("trend", "stable"),
+                ss.get("n_transitions", 0),
+                alerts_json_str,
+                ctx_json,
+            ))
+
+        # Mark absent students (enrolled but not detected)
+        enrolled = db.execute("SELECT persistent_id, name FROM students").fetchall()
+        for row in enrolled:
+            pid, name = row[0], row[1]
+            if pid not in detected_pids:
+                db.execute("""
+                    INSERT OR REPLACE INTO student_session_scores
+                    (session_id, persistent_id, name, present,
+                     engagement_score, distracted_pct, engaged_pct, fatigued_pct, social_pct,
+                     dominant_state, trend, n_transitions, alerts_json, context_scores_json)
+                    VALUES (?, ?, ?, 0, 0, 0, 0, 0, 0, '', 'absent', 0, '[]', '{}')
+                """, (session_id, pid, name))
 
         # Update session status to complete
         db.execute("UPDATE sessions SET status = 'complete' WHERE id = ?", (session_id,))

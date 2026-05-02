@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Pixie — Admin Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0f1117;--sf:#1a1d27;--card:#22252f;--bd:#2d3040;--tx:#e4e4e7;--mt:#8b8fa3;--ac:#6366f1;--ok:#22c55e;--er:#ef4444;--warn:#f59e0b}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex}
+/* Sidebar */
+.sidebar{width:240px;background:var(--sf);border-right:1px solid var(--bd);padding:20px 0;display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:10}
+.sidebar .logo{font-size:22px;font-weight:700;padding:0 20px 24px;background:linear-gradient(135deg,#6366f1,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.nav-item{padding:10px 20px;font-size:13px;font-weight:500;color:var(--mt);cursor:pointer;border-left:3px solid transparent;transition:.2s}
+.nav-item:hover{color:var(--tx);background:rgba(99,102,241,.08)}
+.nav-item.active{color:var(--ac);border-left-color:var(--ac);background:rgba(99,102,241,.1)}
+.sidebar-footer{margin-top:auto;padding:16px 20px;font-size:11px;color:var(--mt);border-top:1px solid var(--bd)}
+.sidebar-footer a{color:var(--ac);text-decoration:none}
+/* Main */
+.main{margin-left:240px;flex:1;padding:28px;min-height:100vh}
+.page-title{font-size:22px;font-weight:700;margin-bottom:4px}
+.page-sub{font-size:13px;color:var(--mt);margin-bottom:24px}
+.section{display:none}.section.active{display:block}
+/* Cards */
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:20px;margin-bottom:16px}
+.card h3{font-size:14px;font-weight:600;margin-bottom:14px;color:var(--mt);text-transform:uppercase;letter-spacing:1px}
+/* Form */
+.form-row{display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.form-group{display:flex;flex-direction:column;gap:4px;flex:1;min-width:180px}
+.form-group label{font-size:11px;font-weight:600;color:var(--mt);text-transform:uppercase;letter-spacing:.5px}
+input,select,textarea{background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:9px 12px;font-size:13px;font-family:inherit;transition:.2s}
+input:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+/* Buttons */
+.btn{padding:9px 18px;border-radius:8px;border:none;font-size:13px;font-weight:600;cursor:pointer;transition:.2s;font-family:inherit;display:inline-flex;align-items:center;gap:6px}
+.btn-primary{background:var(--ac);color:#fff}.btn-primary:hover{background:#5558e6}
+.btn-success{background:var(--ok);color:#fff}.btn-success:hover{background:#1db954}
+.btn-danger{background:transparent;color:var(--er);border:1px solid var(--er)}.btn-danger:hover{background:var(--er);color:#fff}
+.btn-ghost{background:transparent;color:var(--mt);border:1px solid var(--bd)}.btn-ghost:hover{color:var(--tx);border-color:var(--mt)}
+.btn-sm{padding:5px 10px;font-size:11px}
+/* Table */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mt);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--bd);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+td{padding:8px 10px;border-bottom:1px solid var(--bd)}
+tr:hover{background:rgba(99,102,241,.04)}
+/* Stats */
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;text-align:center}
+.stat .num{font-size:28px;font-weight:700;background:linear-gradient(135deg,#6366f1,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stat .lbl{font-size:11px;color:var(--mt);margin-top:4px}
+/* Upload */
+.upload-zone{border:2px dashed var(--bd);border-radius:12px;padding:32px;text-align:center;cursor:pointer;transition:.2s;color:var(--mt)}
+.upload-zone:hover,.upload-zone.dragover{border-color:var(--ac);background:rgba(99,102,241,.06);color:var(--tx)}
+.upload-zone .icon{font-size:32px;margin-bottom:8px}
+.photo-preview{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.photo-thumb{width:64px;height:64px;border-radius:8px;object-fit:cover;border:2px solid var(--bd)}
+/* Toast */
+.toast{position:fixed;bottom:20px;right:20px;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 18px;font-size:13px;z-index:999;display:none;animation:fadeIn .3s}
+.toast.ok{border-color:var(--ok)}.toast.err{border-color:var(--er)}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+/* Badge */
+.badge{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;display:inline-block}
+.badge-ok{background:rgba(34,197,94,.15);color:var(--ok)}.badge-pending{background:rgba(245,158,11,.15);color:var(--warn)}
+</style></head><body>
+
+<div class="sidebar">
+  <div class="logo">Pixie Admin</div>
+  <div class="nav-item active" onclick="showTab('overview')">📊 Overview</div>
+  <div class="nav-item" onclick="showTab('teachers')">👩‍🏫 Teachers</div>
+  <div class="nav-item" onclick="showTab('classes')">🏫 Classes</div>
+  <div class="nav-item" onclick="showTab('students')">👨‍🎓 Students</div>
+  <div class="nav-item" onclick="showTab('enroll')">📸 Enrollment</div>
+  <div class="sidebar-footer">
+    <a href="/">Recording</a> · <a href="/dashboard">Dashboard</a>
+  </div>
+</div>
+
+<div class="main">
+<!-- ═══ OVERVIEW ═══ -->
+<div class="section active" id="sec-overview">
+  <div class="page-title">School Administration</div>
+  <div class="page-sub">Manage your school, classes, and student enrollment</div>
+  <div class="stats" id="overviewStats"></div>
+  <div class="card">
+    <h3>School Settings</h3>
+    <div class="form-row">
+      <div class="form-group"><label>School Name</label><input id="cfgSchool" placeholder="École Primaire..."></div>
+      <div class="form-group"><label>Academic Year</label><input id="cfgYear" placeholder="2025-2026"></div>
+    </div>
+    <button class="btn btn-primary" onclick="saveConfig()">Save Settings</button>
+  </div>
+</div>
+
+<!-- ═══ TEACHERS ═══ -->
+<div class="section" id="sec-teachers">
+  <div class="page-title">Teachers</div>
+  <div class="page-sub">Manage teaching staff</div>
+  <div class="card">
+    <h3>Add Teacher</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Name</label><input id="tName" placeholder="Full name"></div>
+      <div class="form-group"><label>Email</label><input id="tEmail" placeholder="email@school.com"></div>
+      <div class="form-group" style="justify-content:flex-end"><button class="btn btn-primary" onclick="addTeacher()">Add Teacher</button></div>
+    </div>
+  </div>
+  <div class="card"><h3>Staff List</h3><table><thead><tr><th>Name</th><th>Email</th><th>Added</th><th></th></tr></thead><tbody id="teacherTable"></tbody></table></div>
+</div>
+
+<!-- ═══ CLASSES ═══ -->
+<div class="section" id="sec-classes">
+  <div class="page-title">Classes</div>
+  <div class="page-sub">Create and manage classroom groups</div>
+  <div class="card">
+    <h3>Add Class</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Class Name</label><input id="cName" placeholder="CM1-A"></div>
+      <div class="form-group"><label>Academic Year</label><input id="cYear" placeholder="2025-2026"></div>
+      <div class="form-group"><label>Assigned Teacher</label><select id="cTeacher"><option value="">— Select —</option></select></div>
+      <div class="form-group" style="justify-content:flex-end"><button class="btn btn-primary" onclick="addClass()">Add Class</button></div>
+    </div>
+  </div>
+  <div class="card"><h3>Class List</h3><table><thead><tr><th>Name</th><th>Year</th><th>Teacher</th><th></th></tr></thead><tbody id="classTable"></tbody></table></div>
+</div>
+
+<!-- ═══ STUDENTS ═══ -->
+<div class="section" id="sec-students">
+  <div class="page-title">Students</div>
+  <div class="page-sub">All enrolled students and their status</div>
+  <div class="card">
+    <h3>Add Student</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Student Name</label><input id="sName" placeholder="Full name"></div>
+      <div class="form-group"><label>Class</label><select id="sClass"><option value="">— Select —</option></select></div>
+      <div class="form-group" style="justify-content:flex-end"><button class="btn btn-primary" onclick="addStudent()">Add Student</button></div>
+    </div>
+  </div>
+  <div class="card"><h3>Student Roster</h3><table><thead><tr><th>ID</th><th>Name</th><th>Class</th><th>Photo</th><th>Enrolled</th><th></th></tr></thead><tbody id="studentTable"></tbody></table></div>
+</div>
+
+<!-- ═══ ENROLLMENT ═══ -->
+<div class="section" id="sec-enroll">
+  <div class="page-title">Face Enrollment</div>
+  <div class="page-sub">Upload student photos and run the face recognition enrollment pipeline</div>
+  <div class="card">
+    <h3>Upload Photos</h3>
+    <div class="form-row"><div class="form-group"><label>Student Name (must match folder name)</label><input id="eName" placeholder="Student name"></div></div>
+    <div class="upload-zone" id="dropZone" onclick="document.getElementById('photoInput').click()">
+      <div class="icon">📷</div>
+      <div>Drag & drop photos here or <strong>click to browse</strong></div>
+      <div style="font-size:11px;margin-top:4px">JPG, PNG — Multiple photos improve accuracy</div>
+    </div>
+    <input type="file" id="photoInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files)">
+    <div class="photo-preview" id="photoPreview"></div>
+  </div>
+  <div class="card">
+    <h3>Run Enrollment Pipeline</h3>
+    <p style="font-size:13px;color:var(--mt);margin-bottom:12px">This will process all photos in the <code>enrollment/</code> directory, extract face embeddings, and register students for recognition.</p>
+    <button class="btn btn-success" onclick="runEnrollment()" id="enrollBtn">🚀 Run Face Enrollment</button>
+    <pre id="enrollOutput" style="margin-top:12px;background:var(--bg);border-radius:8px;padding:12px;font-size:11px;max-height:300px;overflow-y:auto;display:none;white-space:pre-wrap"></pre>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+</div>
+
+<script>
+let DATA={teachers:[],classes:[],students:[],config:{}};
+
+function showTab(tab){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('sec-'+tab).classList.add('active');
+  document.querySelectorAll('.nav-item')[['overview','teachers','classes','students','enroll'].indexOf(tab)].classList.add('active');
+  refresh();
+}
+
+function toast(msg,ok=true){const t=document.getElementById('toast');t.textContent=msg;t.className='toast '+(ok?'ok':'err');t.style.display='block';setTimeout(()=>t.style.display='none',3000)}
+
+async function api(url,opts={}){const r=await fetch(url,opts);return r.json()}
+
+// ── Config ──
+async function loadConfig(){DATA.config=await api('/api/admin/config');document.getElementById('cfgSchool').value=DATA.config.school_name||'';document.getElementById('cfgYear').value=DATA.config.academic_year||''}
+async function saveConfig(){await api('/api/admin/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({school_name:document.getElementById('cfgSchool').value,academic_year:document.getElementById('cfgYear').value})});toast('Settings saved');loadConfig()}
+
+// ── Teachers ──
+async function loadTeachers(){const d=await api('/api/admin/teachers');DATA.teachers=d.teachers||[];
+  document.getElementById('teacherTable').innerHTML=DATA.teachers.map(t=>`<tr><td>${t.name}</td><td>${t.email||'—'}</td><td>${(t.created_at||'').split('T')[0]}</td><td><button class="btn btn-danger btn-sm" onclick="delTeacher(${t.id})">Remove</button></td></tr>`).join('')||'<tr><td colspan="4" style="color:var(--mt);text-align:center">No teachers yet</td></tr>';
+  // Update teacher selects
+  const sel=document.getElementById('cTeacher');const val=sel.value;sel.innerHTML='<option value="">— Select —</option>'+DATA.teachers.map(t=>`<option value="${t.id}">${t.name}</option>`).join('');sel.value=val;
+}
+async function addTeacher(){const n=document.getElementById('tName').value.trim();if(!n)return toast('Name required',false);await api('/api/admin/teachers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n,email:document.getElementById('tEmail').value})});document.getElementById('tName').value='';document.getElementById('tEmail').value='';toast('Teacher added');loadTeachers()}
+async function delTeacher(id){if(!confirm('Remove this teacher?'))return;await api('/api/admin/teachers/'+id,{method:'DELETE'});toast('Teacher removed');loadTeachers()}
+
+// ── Classes ──
+async function loadClasses(){const d=await api('/api/admin/classes');DATA.classes=d.classes||[];
+  document.getElementById('classTable').innerHTML=DATA.classes.map(c=>`<tr><td><strong>${c.name}</strong></td><td>${c.academic_year||'—'}</td><td>${c.teacher_name||'—'}</td><td><button class="btn btn-danger btn-sm" onclick="delClass(${c.id})">Remove</button></td></tr>`).join('')||'<tr><td colspan="4" style="color:var(--mt);text-align:center">No classes yet</td></tr>';
+  // Update class selects
+  const sel=document.getElementById('sClass');const val=sel.value;sel.innerHTML='<option value="">— Select —</option>'+DATA.classes.map(c=>`<option value="${c.name}">${c.name}</option>`).join('');sel.value=val;
+}
+async function addClass(){const n=document.getElementById('cName').value.trim();if(!n)return toast('Name required',false);await api('/api/admin/classes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n,academic_year:document.getElementById('cYear').value,teacher_id:document.getElementById('cTeacher').value||null})});document.getElementById('cName').value='';toast('Class added');loadClasses()}
+async function delClass(id){if(!confirm('Remove this class?'))return;await api('/api/admin/classes/'+id,{method:'DELETE'});toast('Class removed');loadClasses()}
+
+// ── Students ──
+async function loadStudents(){const d=await api('/api/admin/students');DATA.students=d.students||[];
+  document.getElementById('studentTable').innerHTML=DATA.students.map(s=>`<tr><td><code style="color:var(--ac)">${s.persistent_id}</code></td><td><strong>${s.name||'—'}</strong></td><td>${s.class_name||'—'}</td><td>${s.photo_path?'<span class="badge badge-ok">✓</span>':'<span class="badge badge-pending">No photo</span>'}</td><td>${(s.enrollment_date||'').split('T')[0]}</td><td><button class="btn btn-danger btn-sm" onclick="delStudent('${s.persistent_id}')">Remove</button></td></tr>`).join('')||'<tr><td colspan="6" style="color:var(--mt);text-align:center">No students enrolled yet</td></tr>';
+}
+async function addStudent(){const n=document.getElementById('sName').value.trim();if(!n)return toast('Name required',false);await api('/api/admin/students',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n,class_name:document.getElementById('sClass').value})});document.getElementById('sName').value='';toast('Student added');loadStudents()}
+async function delStudent(pid){if(!confirm('Remove this student?'))return;await api('/api/admin/students/'+pid,{method:'DELETE'});toast('Student removed');loadStudents()}
+
+// ── Enrollment ──
+const dropZone=document.getElementById('dropZone');
+dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('dragover')});
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop',e=>{e.preventDefault();dropZone.classList.remove('dragover');handleFiles(e.dataTransfer.files)});
+
+async function handleFiles(files){
+  const name=document.getElementById('eName').value.trim();
+  if(!name){toast('Enter student name first',false);return}
+  const preview=document.getElementById('photoPreview');
+  for(const f of files){
+    const fd=new FormData();fd.append('student_name',name);fd.append('photo',f);
+    const r=await api('/api/admin/students/upload-photo',{method:'POST',body:fd});
+    if(r.ok){const img=document.createElement('img');img.src=URL.createObjectURL(f);img.className='photo-thumb';preview.appendChild(img)}
+  }
+  toast(`${files.length} photo(s) uploaded for ${name}`);
+}
+
+async function runEnrollment(){
+  const btn=document.getElementById('enrollBtn');const out=document.getElementById('enrollOutput');
+  btn.disabled=true;btn.textContent='⏳ Processing...';out.style.display='block';out.textContent='Running enrollment pipeline...\n';
+  const r=await api('/api/admin/enroll',{method:'POST'});
+  out.textContent+=r.output||r.error||'Done';
+  btn.disabled=false;btn.textContent='🚀 Run Face Enrollment';
+  toast(r.ok?'Enrollment complete!':'Enrollment failed',r.ok);
+  loadStudents();
+}
+
+// ── Overview stats ──
+function renderStats(){
+  document.getElementById('overviewStats').innerHTML=`
+    <div class="stat"><div class="num">${DATA.teachers.length}</div><div class="lbl">Teachers</div></div>
+    <div class="stat"><div class="num">${DATA.classes.length}</div><div class="lbl">Classes</div></div>
+    <div class="stat"><div class="num">${DATA.students.length}</div><div class="lbl">Students</div></div>
+    <div class="stat"><div class="num">${DATA.students.filter(s=>s.photo_path).length}</div><div class="lbl">With Photos</div></div>`;
+}
+
+async function refresh(){await Promise.all([loadConfig(),loadTeachers(),loadClasses(),loadStudents()]);renderStats()}
+refresh();
+</script></body></html>
