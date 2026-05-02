@@ -89,9 +89,10 @@ STRIDE       = 1       # pas de glissement (1 = prédiction à chaque frame)
 DEFAULT_FPS  = 27.12   # fps de la vidéo source (pour les timestamps)
 
 # Chemins par défaut
-DEFAULT_ENCODER = "/Users/sarahselmene/Desktop/LSTM/artifacts/pixie_encoder.keras"
-DEFAULT_KMEANS  = "/Users/sarahselmene/Desktop/LSTM/artifacts/pixie_kmeans_model.pkl"
-DEFAULT_OUTPUT  = "/Users/sarahselmene/Desktop/LSTM/results/"
+# Chemins par défaut
+DEFAULT_ENCODER = "pixie_encoder.keras"
+DEFAULT_KMEANS  = "pixie_kmeans_model.pkl"
+DEFAULT_OUTPUT  = "results/"
 
 # ── Mapping cluster → label sémantique ───────────────────────────────────────
 # Basé sur l'analyse des centroïdes KMeans dans l'espace latent.
@@ -112,9 +113,9 @@ CLUSTER_LABELS = {
 # On ajuste les poids pour refléter la valeur de chaque état pour votre monitoring
 ENGAGEMENT_WEIGHTS = {
     0: 0.20,   # Distracted : Faible engagement
-    1: 0.50,   # Social/Restless : Engagement social mais instable
+    1: 1.00,   # Engaged : Engagement maximal
     2: 0.05,   # Fatigue : Engagement très faible
-    3: 1.00    # Engaged : Engagement maximal
+    3: 0.50    # Social/Restless : Engagement social mais instable
 }
 
 # Couleurs hexadécimales pour le rapport HTML (optionnel)

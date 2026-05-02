@@ -354,6 +354,34 @@
     text-align: center;
   }
 
+  /* ── Session info inputs ─────────────────── */
+  .session-info { display: flex; flex-direction: column; gap: 10px; }
+  .session-input {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-sm);
+    background: var(--surface2);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .session-input:focus { border-color: var(--teal); }
+  .session-input::placeholder { color: var(--text3); }
+  .session-input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .api-status {
+    font-size: 11px;
+    color: var(--text3);
+    text-align: center;
+    padding: 4px 0;
+    min-height: 18px;
+  }
+  .api-status.ok { color: var(--teal); }
+  .api-status.err { color: var(--accent); }
+
   /* ── Responsive ──────────────────────────── */
   @media (max-width: 700px) {
     body { padding: 14px; }
@@ -391,6 +419,16 @@
 
   <!-- Left column -->
   <div class="left-col">
+
+    <!-- Session Info -->
+    <div class="panel">
+      <div class="panel-title">Session info</div>
+      <div class="session-info">
+        <input type="text" class="session-input" id="inputClass" placeholder="Class name (e.g. CE2-A)" />
+        <input type="text" class="session-input" id="inputTeacher" placeholder="Teacher name" />
+        <div class="api-status" id="apiStatus"></div>
+      </div>
+    </div>
 
     <!-- Record -->
     <div class="panel record-panel">
@@ -522,13 +560,16 @@
 <div class="footer">Pixie School Behaviour Analysis &nbsp;·&nbsp; All data stays local in your browser</div>
 
 <script>
-  // Date line
+  // ── Configuration ──────────────────────────────────────────────
+  const API_BASE = ''; // Same origin when served by Flask
+
+  // ── Date line ─────────────────────────────────────────────────
   const now = new Date();
   document.getElementById('dateLine').textContent = now.toLocaleDateString('en-US', {
     weekday:'long', year:'numeric', month:'long', day:'numeric'
   });
 
-  // State
+  // ── State ─────────────────────────────────────────────────────
   let recording = false;
   let startTime = null;
   let tickInterval = null;
@@ -536,6 +577,8 @@
   let modeStart = 0;
   let switchCount = 0;
   let events = [];
+  let sessionId = null;           // Flask session ID
+  let contextSegments = [];       // {context, start_sec, end_sec}
 
   const modeColors = {
     lecture: '#1fba8b',
@@ -554,6 +597,7 @@
     qa:      'Q&A'
   };
 
+  // ── Helpers ───────────────────────────────────────────────────
   function pad(n){ return String(Math.floor(n)).padStart(2,'0'); }
   function fmtSec(s){
     s = Math.floor(s);
@@ -561,6 +605,28 @@
   }
   function elapsed(){ return (Date.now() - startTime) / 1000; }
 
+  function setApiStatus(msg, type) {
+    const el = document.getElementById('apiStatus');
+    el.textContent = msg;
+    el.className = 'api-status' + (type ? ' ' + type : '');
+  }
+
+  async function apiPost(endpoint, body) {
+    try {
+      const res = await fetch(API_BASE + endpoint, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+      return await res.json();
+    } catch(e) {
+      console.warn('API call failed:', endpoint, e);
+      setApiStatus('Server offline — data saved locally', 'err');
+      return null;
+    }
+  }
+
+  // ── Recording ─────────────────────────────────────────────────
   function toggleRecording(){
     if(!recording){
       startRecording();
@@ -569,14 +635,22 @@
     }
   }
 
-  function startRecording(){
+  async function startRecording(){
     recording = true;
     startTime = Date.now();
+    contextSegments = [];
+    switchCount = 0;
 
+    // Lock session info inputs
+    document.getElementById('inputClass').disabled = true;
+    document.getElementById('inputTeacher').disabled = true;
+
+    // UI updates
     document.getElementById('recBtn').classList.add('recording');
     document.getElementById('recordRing').classList.add('active');
     document.getElementById('timer').classList.add('recording');
     document.getElementById('timerLabel').textContent = 'Recording in progress — click to stop';
+    document.getElementById('statSwitches').textContent = '0';
 
     const badge = document.getElementById('liveBadge');
     badge.classList.add('active');
@@ -591,13 +665,33 @@
     }, 500);
 
     addEvent('sys', 'Recording started', '#555d76', null);
+
+    // ── API: Create session ──────────────────────────────────────
+    const className = document.getElementById('inputClass').value.trim();
+    const teacherName = document.getElementById('inputTeacher').value.trim();
+
+    const result = await apiPost('/api/session/start', {
+      class_name: className,
+      teacher_name: teacherName
+    });
+
+    if (result && result.session_id) {
+      sessionId = result.session_id;
+      setApiStatus('Session #' + sessionId + ' — connected', 'ok');
+    } else {
+      sessionId = null;
+      setApiStatus('Offline mode — session not saved to DB', 'err');
+    }
   }
 
-  function stopRecording(){
+  async function stopRecording(){
     if(currentMode){ closeCurrentMode(); }
     recording = false;
     clearInterval(tickInterval);
 
+    const totalDuration = elapsed();
+
+    // UI updates
     document.getElementById('recBtn').classList.remove('recording');
     document.getElementById('recordRing').classList.remove('active');
     document.getElementById('timer').classList.remove('recording');
@@ -614,10 +708,34 @@
     document.getElementById('statMode').textContent = 'Session ended';
     currentMode = null;
 
-    addEvent('sys', 'Recording stopped — total: ' + fmtSec(elapsed()), '#555d76', null);
+    // Unlock session info inputs
+    document.getElementById('inputClass').disabled = false;
+    document.getElementById('inputTeacher').disabled = false;
+
+    addEvent('sys', 'Recording stopped — total: ' + fmtSec(totalDuration), '#555d76', null);
+
+    // ── API: Stop session ────────────────────────────────────────
+    if (sessionId) {
+      const result = await apiPost('/api/session/stop', {
+        session_id: sessionId,
+        duration_sec: Math.round(totalDuration * 100) / 100,
+        video_path: '',
+        segments: contextSegments
+      });
+
+      if (result && result.ok) {
+        setApiStatus('Session #' + sessionId + ' saved ✓ (' + contextSegments.length + ' contexts)', 'ok');
+      } else {
+        setApiStatus('Failed to save session', 'err');
+      }
+    }
+
+    // Reset for next session
+    sessionId = null;
   }
 
-  function selectMode(card){
+  // ── Context switching ─────────────────────────────────────────
+  async function selectMode(card){
     if(!recording) return;
     const id = card.dataset.id;
     if(currentMode === id) return;
@@ -633,14 +751,41 @@
     card.classList.add('active');
 
     addEvent('mode', modeLabels[id], modeColors[id], null);
+
+    // ── API: Log context start ───────────────────────────────────
+    if (sessionId) {
+      await apiPost('/api/session/context', {
+        session_id: sessionId,
+        context: id,
+        start_sec: Math.round(modeStart * 100) / 100
+      });
+    }
   }
 
-  function closeCurrentMode(){
-    const dur = elapsed() - modeStart;
+  async function closeCurrentMode(){
+    const endSec = elapsed();
+    const dur = endSec - modeStart;
     const ev = events.find(e => e.id === currentMode && e.dur === null && e.type === 'mode');
     if(ev) { ev.dur = dur; renderTimeline(); }
+
+    // Track the segment locally
+    contextSegments.push({
+      context: currentMode,
+      start_sec: Math.round(modeStart * 100) / 100,
+      end_sec: Math.round(endSec * 100) / 100
+    });
+
+    // ── API: Log context end ─────────────────────────────────────
+    if (sessionId) {
+      await apiPost('/api/session/context', {
+        session_id: sessionId,
+        context: currentMode,
+        end_sec: Math.round(endSec * 100) / 100
+      });
+    }
   }
 
+  // ── Timeline rendering ────────────────────────────────────────
   function addEvent(type, label, color, dur){
     const ts = recording || type === 'sys' ? fmtSec(startTime ? elapsed() : 0) : '00:00:00';
     events.unshift({ type, label, color, ts, dur, id: currentMode });
