@@ -1,0 +1,50 @@
+Analysis of Video: aya2.mov
+Identity Map (Track ID -> Student Name): {"2": "Student_2", "1": "Student_1"}
+### Global Body Behaviour Summary
+
+  [Posture Distribution]
+    • standing: 1388 frames (94.3%)
+    • sitting: 84 frames (5.7%)
+
+  [Action/Motor Distribution]
+    • none: 1037 frames (70.4%)
+    • fidgeting: 268 frames (18.2%)
+    • bouncing: 96 frames (6.5%)
+    • hand_raised: 71 frames (4.8%)
+
+### Head Pose Orientation
+  • Orientation Up-Left: 1422 frames (96.7%)
+  • Orientation Missing: 49 frames (3.3%)
+  • Tilt-Right: 1422 frames (96.7%)
+  • Missing: 49 frames (3.3%)
+
+### Gaze Tracking & Focus
+
+  [Eye-in-Socket Orientation (Head-Relative)]
+    • Missing: 1470 frames (100.0%)
+
+  [Classroom Focus (Room-Relative)]
+    • Focus Missing: 1470 frames (100.0%)
+
+  • Mean Gaze Stability Index: 1.000 (Lower indicates high distractibility)
+
+### Facial Action Units & Expressions
+  • Genuine Smile: 0 frames (0.0%)
+  • Fatigue Indicator: 0 frames (0.0%)
+  • Yawning detected: 0 frames (0.0%)
+  • Mean Expressiveness Score: 0.000
+
+### BiLSTM Engagement Scores (PixieBiLSTM Model)
+  Total predictions: 263
+  Global average engagement: 0.727
+  Risk distribution (all tracks): {'low': 254, 'medium': 9}
+
+  [Per-Student Engagement Profiles]
+    • Student_1 (Track 1): avg_engagement=0.733 (High) | risk={'low': 131}
+    • Student_2 (Track 2): avg_engagement=0.720 (High) | risk={'low': 122, 'medium': 9}
+    • Student 3 (Track 3): avg_engagement=0.702 (High) | risk={'low': 1}
+
+--- Individual Track Overviews ---
+Track 1 (Student_1): Body [Posture: standing: 680 frames (96.0%), sitting: 28 frames (4.0%) | Actions: none: 542 frames (76.6%), fidgeting: 121 frames (17.1%), bouncing: 45 frames (6.4%)] | Gaze Stability: 1.000 | BiLSTM Engagement: 0.733
+Track 2 (Student_2): Body [Posture: standing: 680 frames (96.0%), sitting: 28 frames (4.0%) | Actions: none: 466 frames (65.8%), fidgeting: 143 frames (20.2%), hand_raised: 71 frames (10.0%), bouncing: 28 frames (4.0%)] | Gaze Stability: 1.000 | BiLSTM Engagement: 0.720
+Track 3 (Student 3): Body [Posture: sitting: 28 frames (50.0%), standing: 28 frames (50.0%) | Actions: none: 29 frames (51.8%), bouncing: 23 frames (41.1%), fidgeting: 4 frames (7.1%)] | Gaze Stability: 1.000 | BiLSTM Engagement: 0.702
