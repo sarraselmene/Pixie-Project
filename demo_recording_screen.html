@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pixie - Recording Screen (Demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f4f6f8;--surface: #ffffff;--surface2: #f0f2f5;--surface3: #e4e7eb;
+  --border: rgba(0,0,0,0.06);--border2: rgba(0,0,0,0.1);
+  --text: #111418;--text2: #4b5262;--text3: #757d8a;
+  --accent: #e74c4c;--accent-glow: rgba(231,76,76,0.18);
+  --teal: #1fba8b;--teal-bg: rgba(31,186,139,0.12);
+  --blue: #4a9ff5;--blue-bg: rgba(74,159,245,0.12);
+  --amber: #f5a623;--amber-bg: rgba(245,166,35,0.12);
+  --rose: #e85d8a;--rose-bg: rgba(232,93,138,0.12);
+  --purple: #9b7fe8;--purple-bg: rgba(155,127,232,0.12);
+  --radius: 12px;--radius-sm: 8px;
+}
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 14px; line-height: 1.5; }
+body { display: flex; flex-direction: column; min-height: 100vh; padding: 24px; }
+.top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-icon { width: 36px; height: 36px; background: var(--accent); border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+.brand-icon svg { width: 18px; height: 18px; }
+.brand-text h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+.brand-text p { font-size: 12px; color: var(--text3); }
+.demo-badge { background: linear-gradient(135deg, #f59e0b, #e74c4c); color: #fff; font-size: 10px; font-weight: 700; padding: 5px 12px; border-radius: 20px; letter-spacing: 1px; text-transform: uppercase; }
+.status-badge { display: flex; align-items: center; gap: 7px; padding: 6px 14px; border-radius: 99px; background: rgba(231,76,76,0.12); border: 1px solid var(--accent); font-size: 12px; font-weight: 500; color: var(--accent); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(231,76,76,0.25); animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.35} }
+.main-grid { display: grid; grid-template-columns: 280px 1fr; gap: 16px; flex: 1; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.panel-title { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); margin-bottom: 16px; }
+.left-col { display: flex; flex-direction: column; gap: 16px; }
+.record-panel { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 28px 20px; }
+.record-ring { position: relative; width: 110px; height: 110px; display: flex; align-items: center; justify-content: center; }
+.record-ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--accent); box-shadow: 0 0 0 6px var(--accent-glow), 0 0 24px var(--accent-glow); animation: ring-pulse 2s ease-in-out infinite; }
+@keyframes ring-pulse {
+  0%,100% { box-shadow: 0 0 0 6px rgba(231,76,76,0.18), 0 0 24px rgba(231,76,76,0.12); }
+  50% { box-shadow: 0 0 0 12px rgba(231,76,76,0.06), 0 0 36px rgba(231,76,76,0.18); }
+}
+.record-btn { width: 80px; height: 80px; border-radius: 50%; border: none; cursor: default; background: var(--accent-glow); display: flex; align-items: center; justify-content: center; }
+.btn-inner { width: 24px; height: 24px; border-radius: 5px; background: var(--accent); }
+.timer { font-family: 'DM Mono', monospace; font-size: 34px; font-weight: 500; letter-spacing: 3px; color: var(--accent); }
+.timer-label { font-size: 12px; color: var(--text3); text-align: center; }
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { background: var(--surface2); border-radius: var(--radius-sm); padding: 12px 14px; }
+.stat-label { font-size: 11px; color: var(--text3); margin-bottom: 5px; }
+.stat-value { font-size: 20px; font-weight: 600; color: var(--text); font-family: 'DM Mono', monospace; letter-spacing: -0.02em; }
+.stat-value.small { font-size: 13px; font-family: 'DM Sans', sans-serif; font-weight: 500; color: var(--teal); }
+.session-info { display: flex; flex-direction: column; gap: 10px; }
+.session-input { width: 100%; padding: 10px 14px; border: 1px solid var(--border2); border-radius: var(--radius-sm); background: var(--surface2); font-family: 'DM Sans', sans-serif; font-size: 13px; color: var(--text); outline: none; opacity: 0.7; }
+.api-status { font-size: 11px; color: var(--teal); text-align: center; padding: 4px 0; }
+.right-col { display: flex; flex-direction: column; gap: 16px; }
+.modes-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.mode-card { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 12px 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.mode-card.active { border-width: 1.5px; }
+.mode-icon-wrap { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+.mode-icon-wrap svg { width: 22px; height: 22px; }
+.mode-name { font-size: 12px; font-weight: 500; color: var(--text2); line-height: 1.3; }
+.mode-tag { font-size: 10px; font-weight: 500; padding: 2px 8px; border-radius: 99px; }
+.mode-card[data-id="writing"].active { background: rgba(74,159,245,0.08); border-color: var(--blue); }
+.mode-card[data-id="writing"].active .mode-name { color: var(--blue); font-weight: 600; }
+.mode-card[data-id="writing"] .mode-icon-wrap { background: var(--blue-bg); }
+.mode-card[data-id="writing"] .mode-tag { background: var(--blue-bg); color: var(--blue); opacity: 1; }
+.mode-card[data-id="lecture"] .mode-icon-wrap { background: var(--teal-bg); }
+.mode-card[data-id="lecture"] .mode-tag { opacity: 0; }
+.mode-card[data-id="board"] .mode-icon-wrap { background: var(--amber-bg); }
+.mode-card[data-id="board"] .mode-tag { opacity: 0; }
+.mode-card[data-id="leaving"] .mode-icon-wrap { background: var(--accent-glow); }
+.mode-card[data-id="leaving"] .mode-tag { opacity: 0; }
+.mode-card[data-id="group"] .mode-icon-wrap { background: var(--rose-bg); }
+.mode-card[data-id="group"] .mode-tag { opacity: 0; }
+.mode-card[data-id="qa"] .mode-icon-wrap { background: var(--purple-bg); }
+.mode-card[data-id="qa"] .mode-tag { opacity: 0; }
+.timeline-panel { flex: 1; display: flex; flex-direction: column; }
+.timeline-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; max-height: 240px; padding-right: 4px; }
+.timeline-body::-webkit-scrollbar { width: 4px; }
+.timeline-body::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+.tl-event { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: var(--surface2); border-radius: var(--radius-sm); border-left: 2.5px solid transparent; }
+.tl-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.tl-label { flex: 1; font-size: 13px; color: var(--text); }
+.tl-dur { font-size: 11px; color: var(--text3); font-family: 'DM Mono', monospace; }
+.tl-ts { font-size: 11px; color: var(--text3); font-family: 'DM Mono', monospace; min-width: 60px; text-align: right; }
+.tl-event.sys { border-left-color: var(--border2); }
+.footer { margin-top: 20px; font-size: 11px; color: var(--text3); text-align: center; }
+@media (max-width: 700px) { body { padding: 14px; } .main-grid { grid-template-columns: 1fr; } .modes-grid { grid-template-columns: repeat(2, 1fr); } .timer { font-size: 26px; } }
+</style>
+</head>
+<body>
+<div class="top-bar">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="9" cy="9" r="5" stroke="white" stroke-width="1.5" fill="none"/>
+        <circle cx="9" cy="9" r="2" fill="white"/>
+        <path d="M9 2V1M9 17V16M2 9H1M17 9H16" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>Pixie Dashboard</h1>
+      <p>Sunday, May 4, 2026</p>
+    </div>
+  </div>
+  <span class="demo-badge">Demo Mode</span>
+  <div class="status-badge">
+    <span class="status-dot"></span>
+    <span>Live — Recording</span>
+  </div>
+</div>
+
+<div class="main-grid">
+  <div class="left-col">
+    <div class="panel">
+      <div class="panel-title">Session info</div>
+      <div class="session-info">
+        <input type="text" class="session-input" value="CE2-A" disabled />
+        <input type="text" class="session-input" value="Mme. Benali" disabled />
+        <div class="api-status">Session #3 — connected ✓</div>
+      </div>
+    </div>
+    <div class="panel record-panel">
+      <div class="record-ring">
+        <button class="record-btn"><div class="btn-inner"></div></button>
+      </div>
+      <div class="timer" id="timer">00:23:45</div>
+      <div class="timer-label">Recording in progress — click to stop</div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Session stats</div>
+      <div class="stats-grid">
+        <div class="stat"><div class="stat-label">Duration</div><div class="stat-value" style="font-size:16px;">00:23:45</div></div>
+        <div class="stat"><div class="stat-label">Context switches</div><div class="stat-value">5</div></div>
+        <div class="stat" style="grid-column: span 2;"><div class="stat-label">Current context</div><div class="stat-value small">Writing</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="right-col">
+    <div class="panel">
+      <div class="panel-title">School Behaviour Context — select during session</div>
+      <div class="modes-grid">
+        <div class="mode-card" data-id="lecture">
+          <div class="mode-icon-wrap"><svg viewBox="0 0 22 22" fill="none"><rect x="2" y="3" width="10" height="2.5" rx="1.25" fill="#1fba8b"/><rect x="2" y="7.5" width="16" height="2.5" rx="1.25" fill="#1fba8b"/><rect x="2" y="12" width="13" height="2.5" rx="1.25" fill="#1fba8b"/><circle cx="18" cy="4.5" r="2.5" fill="#1fba8b"/></svg></div>
+          <span class="mode-name">Lecture</span><span class="mode-tag">Active</span>
+        </div>
+        <div class="mode-card active" data-id="writing">
+          <div class="mode-icon-wrap"><svg viewBox="0 0 22 22" fill="none"><path d="M14 3L18.5 7.5L8 18L3 19L4 14L14 3Z" stroke="#4a9ff5" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M13 4L17.5 8.5" stroke="#4a9ff5" stroke-width="1.5"/></svg></div>
+          <span class="mode-name">Writing</span><span class="mode-tag">Active</span>
+        </div>
+        <div class="mode-card" data-id="board">
+          <div class="mode-icon-wrap"><svg viewBox="0 0 22 22" fill="none"><rect x="2" y="3" width="18" height="12" rx="2" stroke="#f5a623" stroke-width="1.5" fill="none"/><path d="M7 15.5L6 19M15 15.5L16 19" stroke="#f5a623" stroke-width="1.5" stroke-linecap="round"/><path d="M7 8L11 11L15 8" stroke="#f5a623" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <span class="mode-name">Board explanation</span><span class="mode-tag">Active</span>
+        </div>
+        <div class="mode-card" data-id="leaving">
+          <div class="mode-icon-wrap"><svg viewBox="0 0 22 22" fill="none"><rect x="2" y="3" width="11" height="16" rx="1.5" stroke="#e74c4c" stroke-width="1.5" fill="none"/><path d="M13 9L19 11L13 13" stroke="#e74c4c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 11H17" stroke="#e74c4c" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+          <span class="mode-name">Leaving classroom</span><span class="mode-tag">Active</span>
+        </div>
+        <div class="mode-card" data-id="group">
+          <div class="mode-icon-wrap"><svg viewBox="0 0 22 22" fill="none"><circle cx="7" cy="7" r="2.5" stroke="#e85d8a" stroke-width="1.5" fill="none"/><circle cx="15" cy="7" r="2.5" stroke="#e85d8a" stroke-width="1.5" fill="none"/><path d="M2 18c0-3 2.5-4 5-4s5 1 5 4" stroke="#e85d8a" stroke-width="1.5" stroke-linecap="round" fill="none"/><path d="M15 14c2 0 5 1 5 4" stroke="#e85d8a" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg></div>
+          <span class="mode-name">Group activity</span><span class="mode-tag">Active</span>
+        </div>
+        <div class="mode-card" data-id="qa">
+          <div class="mode-icon-wrap"><svg viewBox="0 0 22 22" fill="none"><circle cx="11" cy="11" r="8" stroke="#9b7fe8" stroke-width="1.5" fill="none"/><path d="M9 9c0-1.2 1-2 2-2s2 1 2 2c0 1.5-2 2-2 3" stroke="#9b7fe8" stroke-width="1.5" stroke-linecap="round" fill="none"/><circle cx="11" cy="15" r="0.8" fill="#9b7fe8"/></svg></div>
+          <span class="mode-name">Q&amp;A</span><span class="mode-tag">Active</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel timeline-panel">
+      <div class="panel-title">Session timeline</div>
+      <div class="timeline-body">
+        <div class="tl-event" style="border-left-color:#4a9ff5"><div class="tl-dot" style="background:#4a9ff5"></div><div class="tl-label">Writing</div><div class="tl-ts">00:18:30</div></div>
+        <div class="tl-event" style="border-left-color:#1fba8b"><div class="tl-dot" style="background:#1fba8b"></div><div class="tl-label">Lecture</div><div class="tl-dur">00:03:30</div><div class="tl-ts">00:15:00</div></div>
+        <div class="tl-event" style="border-left-color:#f5a623"><div class="tl-dot" style="background:#f5a623"></div><div class="tl-label">Board explanation</div><div class="tl-dur">00:05:00</div><div class="tl-ts">00:10:00</div></div>
+        <div class="tl-event" style="border-left-color:#1fba8b"><div class="tl-dot" style="background:#1fba8b"></div><div class="tl-label">Lecture</div><div class="tl-dur">00:05:00</div><div class="tl-ts">00:05:00</div></div>
+        <div class="tl-event" style="border-left-color:#f5a623"><div class="tl-dot" style="background:#f5a623"></div><div class="tl-label">Board explanation</div><div class="tl-dur">00:05:00</div><div class="tl-ts">00:00:00</div></div>
+        <div class="tl-event sys" style="border-left-color:#555d76"><div class="tl-dot" style="background:#555d76"></div><div class="tl-label">Recording started</div><div class="tl-ts">00:00:00</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="footer">Pixie School Behaviour Analysis &nbsp;·&nbsp; Demo Mode — No live data</div>
+
+<script>
+// Simulate timer ticking
+let seconds = 23*60 + 45;
+setInterval(() => {
+  seconds++;
+  const h = Math.floor(seconds/3600), m = Math.floor((seconds%3600)/60), s = seconds%60;
+  const t = String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+  document.getElementById('timer').textContent = t;
+}, 1000);
+</script>
+</body>
+</html>
