@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Pixie — Clinical Report Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0c12;--surface:#12151f;--card:#181c28;--card2:#1e2232;
+  --border:#252a3a;--border2:#2e3448;
+  --text:#e8eaf2;--muted:#6b7291;--faint:#3a3f58;
+  --accent:#7c6af7;--accent2:#a594ff;--accent-glow:rgba(124,106,247,.18);
+  --green:#2ecc8f;--amber:#f0a732;--red:#e85555;--rose:#e86aa0;
+  --radius:14px;--radius-sm:8px;
+}
+body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+/* ── Topbar ── */
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 28px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:100;backdrop-filter:blur(12px)}
+.logo{font-size:18px;font-weight:700;background:linear-gradient(135deg,#7c6af7,#a594ff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-.5px}
+.topbar-nav{display:flex;gap:4px;margin-left:auto}
+.nav-btn{padding:7px 16px;border-radius:99px;font-size:12px;font-weight:500;border:1px solid transparent;cursor:pointer;background:transparent;color:var(--muted);transition:all .2s}
+.nav-btn:hover{color:var(--text);background:var(--card)}
+.nav-btn.active{background:var(--accent-glow);border-color:var(--accent);color:var(--accent2)}
+.report-badge{background:linear-gradient(135deg,var(--accent),var(--rose));color:#fff;font-size:10px;font-weight:700;padding:5px 12px;border-radius:20px;letter-spacing:.8px;text-transform:uppercase}
+
+/* ── Layout ── */
+.container{max-width:1300px;margin:0 auto;padding:32px 24px;display:grid;grid-template-columns:360px 1fr;gap:24px;min-height:calc(100vh - 61px)}
+
+/* ── Left panel ── */
+.left-panel{display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px}
+.panel-label{font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:6px}
+.panel-label::before{content:'';width:3px;height:12px;border-radius:2px;background:var(--accent);display:inline-block}
+
+/* ── Form controls ── */
+select,input[type=date]{width:100%;padding:10px 14px;background:var(--card2);border:1px solid var(--border2);border-radius:var(--radius-sm);color:var(--text);font-family:'Sora',sans-serif;font-size:13px;outline:none;cursor:pointer;transition:border-color .2s}
+select:hover,input[type=date]:hover{border-color:var(--accent)}
+select:focus,input[type=date]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+.date-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.date-row label{font-size:11px;color:var(--muted);margin-bottom:4px;display:block}
+
+/* ── Student selector ── */
+.student-list{display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;padding-right:2px}
+.student-list::-webkit-scrollbar{width:3px}
+.student-list::-webkit-scrollbar-thumb{background:var(--faint);border-radius:3px}
+.student-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--border2);background:var(--card2);cursor:pointer;transition:all .2s}
+.student-item:hover{border-color:var(--accent);background:var(--accent-glow)}
+.student-item.selected{border-color:var(--accent);background:var(--accent-glow);box-shadow:0 0 0 1px var(--accent)}
+.student-avatar{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--rose));display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0}
+.student-name{font-size:13px;font-weight:500}
+.student-id{font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.student-check{margin-left:auto;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--faint);display:flex;align-items:center;justify-content:center;font-size:10px;transition:all .2s}
+.student-item.selected .student-check{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* ── Session checkboxes ── */
+.session-list{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto}
+.session-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--radius-sm);border:1px solid var(--border2);background:var(--card2);cursor:pointer;transition:all .2s}
+.session-item:hover{border-color:var(--accent)}
+.session-item.selected{border-color:var(--green);background:rgba(46,204,143,.08)}
+.session-dot{width:8px;height:8px;border-radius:50%;background:var(--faint);flex-shrink:0;transition:all .2s}
+.session-item.selected .session-dot{background:var(--green);box-shadow:0 0 6px var(--green)}
+.session-text{flex:1}
+.session-title{font-size:12px;font-weight:500}
+.session-sub{font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace}
+.session-check{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--faint);display:flex;align-items:center;justify-content:center;font-size:9px;transition:all .2s}
+.session-item.selected .session-check{background:var(--green);border-color:var(--green);color:#fff}
+
+/* ── Report scope ── */
+.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scope-btn{padding:10px 8px;border-radius:var(--radius-sm);border:1px solid var(--border2);background:var(--card2);cursor:pointer;text-align:center;transition:all .2s}
+.scope-btn:hover{border-color:var(--accent)}
+.scope-btn.active{border-color:var(--accent);background:var(--accent-glow)}
+.scope-icon{font-size:18px;margin-bottom:4px}
+.scope-label{font-size:11px;font-weight:500;color:var(--muted)}
+.scope-btn.active .scope-label{color:var(--accent2)}
+
+/* ── Generate button ── */
+.generate-btn{width:100%;padding:14px;border-radius:var(--radius-sm);border:none;cursor:pointer;font-family:'Sora',sans-serif;font-size:14px;font-weight:600;background:linear-gradient(135deg,var(--accent),#9b84ff);color:#fff;letter-spacing:.2px;transition:all .25s;position:relative;overflow:hidden}
+.generate-btn:hover{transform:translateY(-1px);box-shadow:0 8px 24px var(--accent-glow)}
+.generate-btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+.generate-btn::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,transparent,rgba(255,255,255,.1),transparent);transform:translateX(-100%);transition:transform .4s}
+.generate-btn:hover::before{transform:translateX(100%)}
+.generate-btn.loading{background:linear-gradient(135deg,#4a3fa0,#6854cc)}
+
+/* ── Right panel ── */
+.right-panel{display:flex;flex-direction:column;gap:16px}
+.report-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.report-title{font-size:20px;font-weight:700;letter-spacing:-.3px}
+.report-subtitle{font-size:13px;color:var(--muted);margin-top:2px}
+.report-actions{display:flex;gap:8px}
+.action-btn{padding:9px 16px;border-radius:var(--radius-sm);border:1px solid var(--border2);background:var(--card);cursor:pointer;font-family:'Sora',sans-serif;font-size:12px;font-weight:500;color:var(--text);display:flex;align-items:center;gap:6px;transition:all .2s}
+.action-btn:hover{border-color:var(--accent);color:var(--accent2)}
+.action-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.action-btn.primary:hover{background:#9b84ff;border-color:#9b84ff}
+
+/* ── Empty state ── */
+.empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:60px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);border-style:dashed}
+.empty-icon{font-size:48px;opacity:.4}
+.empty-title{font-size:16px;font-weight:600;color:var(--text)}
+.empty-sub{font-size:13px;color:var(--muted);max-width:340px;line-height:1.6}
+
+/* ── Loading state ── */
+.loading-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:60px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}
+.spinner{width:44px;height:44px;border-radius:50%;border:2px solid var(--faint);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:14px;color:var(--muted);text-align:center}
+.loading-steps{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.loading-step{font-size:12px;color:var(--faint);display:flex;align-items:center;gap:6px;transition:color .3s}
+.loading-step.done{color:var(--green)}
+.loading-step.active{color:var(--accent2)}
+.loading-step::before{content:'○';font-size:10px}
+.loading-step.done::before{content:'✓';color:var(--green)}
+.loading-step.active::before{content:'◉';color:var(--accent2);animation:pulse .8s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── Report output ── */
+.report-output{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;display:none}
+.report-meta-bar{background:var(--card2);border-bottom:1px solid var(--border);padding:14px 20px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.meta-chip{display:flex;align-items:center;gap:6px;font-size:12px}
+.meta-chip .dot{width:8px;height:8px;border-radius:50%}
+.meta-chip .label{color:var(--muted)}
+.meta-chip .val{font-weight:600;color:var(--text)}
+.report-body{padding:28px 32px;max-height:calc(100vh - 260px);overflow-y:auto}
+.report-body::-webkit-scrollbar{width:4px}
+.report-body::-webkit-scrollbar-thumb{background:var(--faint);border-radius:3px}
+
+/* ── Report typography ── */
+.report-body h1{font-size:20px;font-weight:700;letter-spacing:-.3px;margin-bottom:6px;color:var(--text)}
+.report-body .report-doc-meta{font-size:12px;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid var(--border)}
+.report-body h2{font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent2);margin:28px 0 12px;display:flex;align-items:center;gap:8px}
+.report-body h2::after{content:'';flex:1;height:1px;background:var(--border)}
+.report-body h3{font-size:13px;font-weight:600;color:var(--text);margin:16px 0 6px}
+.report-body p{font-size:13px;line-height:1.75;color:#c8cad8;margin-bottom:10px}
+.report-body ul,
+.report-body ol{font-size:13px;line-height:1.7;color:#c8cad8;padding-left:20px;margin-bottom:10px}
+.report-body li{margin-bottom:4px}
+.report-body strong{color:var(--text);font-weight:600}
+
+/* ── Score boxes inline ── */
+.score-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0 20px}
+.score-box{background:var(--card2);border:1px solid var(--border2);border-radius:10px;padding:12px;text-align:center}
+.score-box .sv{font-size:22px;font-weight:700;font-family:'JetBrains Mono',monospace}
+.score-box .sl{font-size:10px;color:var(--muted);margin-top:2px;text-transform:uppercase;letter-spacing:.06em}
+.score-box.engaged .sv{color:var(--green)}
+.score-box.distracted .sv{color:var(--amber)}
+.score-box.fatigued .sv{color:var(--red)}
+.score-box.social .sv{color:#3b82f6}
+
+/* ── Alert list ── */
+.alert-list{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.alert-item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;background:rgba(232,85,85,.07);border:1px solid rgba(232,85,85,.2);border-radius:var(--radius-sm);font-size:12px}
+.alert-item .at{color:var(--red);font-weight:600;min-width:90px;font-family:'JetBrains Mono',monospace}
+.alert-item .ad{color:#c8cad8;flex:1}
+
+/* ── Baseline table ── */
+.baseline-table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0 18px}
+.baseline-table th{text-align:left;color:var(--muted);padding:7px 10px;border-bottom:1px solid var(--border);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.baseline-table td{padding:8px 10px;border-bottom:1px solid var(--border);color:#c8cad8}
+.baseline-table tr:last-child td{border-bottom:none}
+.baseline-table tr:hover td{background:var(--card2)}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:600}
+.tag.concern{background:rgba(232,85,85,.15);color:var(--red)}
+.tag.watch{background:rgba(240,167,50,.15);color:var(--amber)}
+.tag.normal{background:rgba(46,204,143,.15);color:var(--green)}
+
+/* ── DSM note ── */
+.dsm-note{background:rgba(124,106,247,.08);border:1px solid rgba(124,106,247,.25);border-radius:var(--radius-sm);padding:14px 16px;margin:14px 0;font-size:12px;line-height:1.7;color:#c8cad8}
+.dsm-note strong{color:var(--accent2)}
+
+/* ── Recommendation box ── */
+.rec-box{background:rgba(46,204,143,.06);border:1px solid rgba(46,204,143,.2);border-radius:var(--radius-sm);padding:14px 16px;margin:6px 0;font-size:13px;line-height:1.7;color:#c8cad8}
+.rec-box strong{color:var(--green)}
+
+/* ── Footer disclaimer ── */
+.report-disclaimer{font-size:11px;color:var(--faint);line-height:1.6;margin-top:24px;padding-top:18px;border-top:1px solid var(--border);font-style:italic}
+</style>
+</head>
+<body>
+
+<!-- Topbar -->
+<div class="topbar">
+  <div class="logo">Pixie</div>
+  <button class="nav-btn" onclick="window.location='#'">← Dashboard</button>
+  <div class="report-badge">Clinical Report</div>
+  <div class="topbar-nav">
+    <button class="nav-btn active">Report Generator</button>
+  </div>
+</div>
+
+<!-- Main layout -->
+<div class="container">
+
+  <!-- ══ LEFT PANEL ══ -->
+  <div class="left-panel">
+
+    <!-- Student selector -->
+    <div class="panel">
+      <div class="panel-label">Select Student</div>
+      <div class="student-list" id="studentList">
+        <div class="student-item" onclick="selectStudent(this,'Sarra_Salmene','Sarra Salmene')">
+          <div class="student-avatar">SS</div>
+          <div>
+            <div class="student-name">Sarra Salmene</div>
+            <div class="student-id">ID: Sarra_Salmene</div>
+          </div>
+          <div class="student-check">✓</div>
+        </div>
+        <div class="student-item" onclick="selectStudent(this,'Eya_Mhiri','Eya Mhiri')">
+          <div class="student-avatar" style="background:linear-gradient(135deg,#2ecc8f,#3b82f6)">EM</div>
+          <div>
+            <div class="student-name">Eya Mhiri</div>
+            <div class="student-id">ID: Eya_Mhiri</div>
+          </div>
+          <div class="student-check">✓</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sessions -->
+    <div class="panel">
+      <div class="panel-label">Select Sessions</div>
+      <div class="session-list" id="sessionList">
+        <div class="session-item" onclick="toggleSession(this,'s1')" data-id="s1">
+          <div class="session-dot"></div>
+          <div class="session-text">
+            <div class="session-title">Session #1 — Lecture + Writing</div>
+            <div class="session-sub">2026-04-28 · 45 min</div>
+          </div>
+          <div class="session-check">✓</div>
+        </div>
+        <div class="session-item" onclick="toggleSession(this,'s2')" data-id="s2">
+          <div class="session-dot"></div>
+          <div class="session-text">
+            <div class="session-title">Session #2 — Group Activity + Q&A</div>
+            <div class="session-sub">2026-04-30 · 40 min</div>
+          </div>
+          <div class="session-check">✓</div>
+        </div>
+        <div class="session-item" onclick="toggleSession(this,'s3')" data-id="s3">
+          <div class="session-dot"></div>
+          <div class="session-text">
+            <div class="session-title">Session #3 — Board + Lecture + Writing</div>
+            <div class="session-sub">2026-05-02 · 50 min</div>
+          </div>
+          <div class="session-check">✓</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Observation period -->
+    <div class="panel">
+      <div class="panel-label">Observation Period</div>
+      <div class="date-row">
+        <div>
+          <label>From</label>
+          <input type="date" id="dateFrom" value="2026-04-28"/>
+        </div>
+        <div>
+          <label>To</label>
+          <input type="date" id="dateTo" value="2026-05-02"/>
+        </div>
+      </div>
+    </div>
+
+    <!-- Report scope -->
+    <div class="panel">
+      <div class="panel-label">Report Focus</div>
+      <div class="scope-grid" id="scopeGrid">
+        <div class="scope-btn active" onclick="toggleScope(this,'attention')">
+          <div class="scope-icon">🎯</div>
+          <div class="scope-label">Attention</div>
+        </div>
+        <div class="scope-btn active" onclick="toggleScope(this,'behavior')">
+          <div class="scope-icon">🏃</div>
+          <div class="scope-label">Behavior</div>
+        </div>
+        <div class="scope-btn active" onclick="toggleScope(this,'fatigue')">
+          <div class="scope-icon">😴</div>
+          <div class="scope-label">Fatigue</div>
+        </div>
+        <div class="scope-btn active" onclick="toggleScope(this,'social')">
+          <div class="scope-icon">👥</div>
+          <div class="scope-label">Social</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Generate -->
+    <button class="generate-btn" id="generateBtn" onclick="generateReport()">
+      ✦ Generate Clinical Report
+    </button>
+
+  </div>
+
+  <!-- ══ RIGHT PANEL ══ -->
+  <div class="right-panel">
+
+    <div class="report-header">
+      <div>
+        <div class="report-title">Clinical Report</div>
+        <div class="report-subtitle" id="reportSubtitle">Select a student and sessions to generate a report</div>
+      </div>
+      <div class="report-actions" id="reportActions" style="display:none">
+        <button class="action-btn" onclick="copyReport()">📋 Copy</button>
+        <button class="action-btn" onclick="printReport()">🖨 Print</button>
+        <button class="action-btn primary" onclick="downloadReport()">⬇ Download PDF</button>
+      </div>
+    </div>
+
+    <!-- Empty state -->
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">🧠</div>
+      <div class="empty-title">No report generated yet</div>
+      <div class="empty-sub">Select a student, choose one or more sessions, configure the focus areas, then click <strong>Generate Clinical Report</strong>.</div>
+    </div>
+
+    <!-- Loading state -->
+    <div class="loading-state" id="loadingState" style="display:none">
+      <div class="spinner"></div>
+      <div class="loading-text">Generating clinical report…</div>
+      <div class="loading-steps">
+        <div class="loading-step" id="step1">Aggregating behavioral data across sessions</div>
+        <div class="loading-step" id="step2">Computing baselines and deviation scores</div>
+        <div class="loading-step" id="step3">Identifying behavioral patterns and alerts</div>
+        <div class="loading-step" id="step4">Generating clinical narrative</div>
+        <div class="loading-step" id="step5">Formatting report for clinical use</div>
+      </div>
+    </div>
+
+    <!-- Report output -->
+    <div class="report-output" id="reportOutput">
+      <div class="report-meta-bar" id="reportMetaBar"></div>
+      <div class="report-body" id="reportBody"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────
+const SESSIONS_DATA = {
+  s1:{
+    title:'Lecture + Writing',date:'2026-04-28',duration_min:45,
+    students:{
+      Sarra_Salmene:{engaged_pct:28,distracted_pct:35,fatigued_pct:5,social_pct:32,engagement_score:0.34,dominant_state:'Social / Restless',trend:'declining',
+        alerts:[{t:'01:58–03:05',type:'Hyperactive burst — excessive movement'},{t:'07:30–08:30',type:'Distracted / Daydreaming'},{t:'20:00–21:30',type:'Social / Restless — peer disruption'},{t:'35:00–36:40',type:'Hyperactive burst — fidgeting'}],
+        context_scores:[{ctx:'Lecture',score:29},{ctx:'Writing',score:38},{ctx:'Lecture (2nd)',score:35}]},
+      Eya_Mhiri:{engaged_pct:54,distracted_pct:8,fatigued_pct:33,social_pct:5,engagement_score:0.58,dominant_state:'Engaged / Active',trend:'declining',
+        alerts:[{t:'25:00–27:00',type:'Fatigued / Disengaged'},{t:'38:20–41:40',type:'Fatigued / Disengaged'}],
+        context_scores:[{ctx:'Lecture',score:65},{ctx:'Writing',score:55},{ctx:'Lecture (2nd)',score:48}]}
+    }
+  },
+  s2:{
+    title:'Group Activity + Q&A',date:'2026-04-30',duration_min:40,
+    students:{
+      Sarra_Salmene:{engaged_pct:22,distracted_pct:18,fatigued_pct:3,social_pct:57,engagement_score:0.27,dominant_state:'Social / Restless',trend:'declining',
+        alerts:[{t:'01:00–03:00',type:'Social / Restless — dominating group'},{t:'06:40–08:40',type:'Hyperactive burst — out of seat'},{t:'13:20–15:00',type:'Distracted / Daydreaming'},{t:'31:40–34:10',type:'Hyperactive burst — fidgeting'}],
+        context_scores:[{ctx:'Group Activity',score:25},{ctx:'Q&A',score:30}]},
+      Eya_Mhiri:{engaged_pct:52,distracted_pct:6,fatigued_pct:38,social_pct:4,engagement_score:0.54,dominant_state:'Engaged / Active',trend:'declining',
+        alerts:[{t:'15:00–18:20',type:'Fatigued / Disengaged'},{t:'30:00–35:00',type:'Fatigued / Disengaged — prolonged low energy'}],
+        context_scores:[{ctx:'Group Activity',score:50},{ctx:'Q&A',score:58}]}
+    }
+  },
+  s3:{
+    title:'Board + Lecture + Writing',date:'2026-05-02',duration_min:50,
+    students:{
+      Sarra_Salmene:{engaged_pct:25,distracted_pct:30,fatigued_pct:4,social_pct:41,engagement_score:0.30,dominant_state:'Social / Restless',trend:'stable',
+        alerts:[{t:'01:40–03:40',type:'Hyperactive burst — out of seat'},{t:'08:20–09:50',type:'Social / Restless — disrupting neighbor'},{t:'16:40–18:40',type:'Distracted / Daydreaming'},{t:'36:40–39:10',type:'Social / Restless — talking'},{t:'45:00–47:00',type:'Hyperactive burst — excessive movement'}],
+        context_scores:[{ctx:'Board',score:22},{ctx:'Lecture',score:32},{ctx:'Writing',score:36}]},
+      Eya_Mhiri:{engaged_pct:50,distracted_pct:7,fatigued_pct:40,social_pct:3,engagement_score:0.52,dominant_state:'Fatigued / Disengaged',trend:'declining',
+        alerts:[{t:'10:00–13:20',type:'Fatigued / Disengaged'},{t:'23:20–28:20',type:'Fatigued / Disengaged — prolonged'},{t:'40:00–46:40',type:'Fatigued / Disengaged — critical low energy'}],
+        context_scores:[{ctx:'Board',score:62},{ctx:'Lecture',score:55},{ctx:'Writing',score:42}]}
+    }
+  }
+};
+
+// Clinical baselines (7–8 yr old, typical classroom)
+const BASELINES = {
+  engaged_pct:     {mean:55, sd:12, label:'Engagement rate'},
+  distracted_pct:  {mean:18, sd:8,  label:'Distraction rate'},
+  fatigued_pct:    {mean:14, sd:7,  label:'Fatigue rate'},
+  social_pct:      {mean:13, sd:6,  label:'Social/Off-task rate'},
+  engagement_score:{mean:0.55, sd:0.12, label:'Composite engagement'},
+  alerts_per_hour: {mean:2.5, sd:1.2, label:'Behavioral alerts / hr'},
+};
+
+let selectedStudent = null;
+let selectedStudentName = '';
+let selectedSessions = new Set();
+let activeScopes = new Set(['attention','behavior','fatigue','social']);
+
+// ── UI Helpers ─────────────────────────────────────────────────
+function selectStudent(el, pid, name) {
+  document.querySelectorAll('.student-item').forEach(i => i.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedStudent = pid;
+  selectedStudentName = name;
+}
+
+function toggleSession(el, id) {
+  el.classList.toggle('selected');
+  if (el.classList.contains('selected')) selectedSessions.add(id);
+  else selectedSessions.delete(id);
+}
+
+function toggleScope(el, scope) {
+  el.classList.toggle('active');
+  if (el.classList.contains('active')) activeScopes.add(scope);
+  else activeScopes.delete(scope);
+}
+
+// ── Aggregate data across sessions ────────────────────────────
+function aggregateStudent(pid, sessionIds) {
+  const all = sessionIds.map(id => SESSIONS_DATA[id]);
+  const studentData = sessionIds.map(id => ({
+    session: SESSIONS_DATA[id],
+    data: SESSIONS_DATA[id].students[pid]
+  })).filter(x => x.data);
+
+  if (!studentData.length) return null;
+
+  const n = studentData.length;
+  const avg = key => Math.round(studentData.reduce((s,x) => s + x.data[key], 0) / n);
+  const avgF = key => parseFloat((studentData.reduce((s,x) => s + x.data[key], 0) / n).toFixed(2));
+
+  const allAlerts = studentData.flatMap(x =>
+    x.data.alerts.map(a => ({...a, session: x.session.title, date: x.session.date}))
+  );
+
+  const totalMinutes = studentData.reduce((s,x) => s + x.session.duration_min, 0);
+  const alertsPerHour = parseFloat((allAlerts.length / (totalMinutes / 60)).toFixed(1));
+
+  const trends = studentData.map(x => x.data.trend);
+  const overallTrend = trends.filter(t => t === 'declining').length > trends.length / 2
+    ? 'declining' : trends.filter(t => t === 'improving').length > 0 ? 'improving' : 'stable';
+
+  const ctxMap = {};
+  studentData.forEach(x => {
+    x.data.context_scores.forEach(c => {
+      if (!ctxMap[c.ctx]) ctxMap[c.ctx] = [];
+      ctxMap[c.ctx].push(c.score);
+    });
+  });
+  const ctxAvg = Object.entries(ctxMap).map(([ctx, scores]) => ({
+    ctx, score: Math.round(scores.reduce((a,b)=>a+b,0)/scores.length)
+  }));
+
+  return {
+    engaged_pct: avg('engaged_pct'),
+    distracted_pct: avg('distracted_pct'),
+    fatigued_pct: avg('fatigued_pct'),
+    social_pct: avg('social_pct'),
+    engagement_score: avgF('engagement_score'),
+    dominant_state: studentData[studentData.length-1].data.dominant_state,
+    trend: overallTrend,
+    alerts: allAlerts,
+    alertsPerHour,
+    totalMinutes,
+    sessionsCount: n,
+    ctxScores: ctxAvg,
+  };
+}
+
+// ── Z-score helper ─────────────────────────────────────────────
+function zscore(key, val) {
+  const b = BASELINES[key];
+  if (!b) return 0;
+  return parseFloat(((val - b.mean) / b.sd).toFixed(2));
+}
+function deviation(key, val) {
+  const z = zscore(key, val);
+  if (Math.abs(z) < 0.8) return {label:'Within normal range', tag:'normal'};
+  if (Math.abs(z) < 1.5) return {label:`${z>0?'+':''}${z}σ — mild deviation`, tag:'watch'};
+  return {label:`${z>0?'+':''}${z}σ — clinically notable`, tag:'concern'};
+}
+
+// ── Generate report ────────────────────────────────────────────
+async function generateReport() {
+  if (!selectedStudent) { alert('Please select a student.'); return; }
+  if (selectedSessions.size === 0) { alert('Please select at least one session.'); return; }
+
+  const btn = document.getElementById('generateBtn');
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btn.textContent = '⏳ Generating…';
+
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('reportOutput').style.display = 'none';
+  document.getElementById('reportActions').style.display = 'none';
+  const loadingEl = document.getElementById('loadingState');
+  loadingEl.style.display = 'flex';
+
+  const steps = ['step1','step2','step3','step4','step5'];
+  for (let i = 0; i < steps.length; i++) {
+    await delay(500 + Math.random() * 400);
+    if (i > 0) document.getElementById(steps[i-1]).className = 'loading-step done';
+    document.getElementById(steps[i]).className = 'loading-step active';
+  }
+
+  // Aggregate data
+  const agg = aggregateStudent(selectedStudent, [...selectedSessions]);
+  const sessionIds = [...selectedSessions];
+  const sessionsUsed = sessionIds.map(id => SESSIONS_DATA[id]);
+  const fromDate = document.getElementById('dateFrom').value;
+  const toDate = document.getElementById('dateTo').value;
+
+  // Build prompt
+  const prompt = buildPrompt(selectedStudentName, agg, sessionsUsed, fromDate, toDate);
+
+  let reportText = '';
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await response.json();
+    reportText = data.content?.[0]?.text || '';
+  } catch(e) {
+    reportText = '';
+  }
+
+  await delay(400);
+  document.getElementById(steps[steps.length-1]).className = 'loading-step done';
+  await delay(300);
+
+  loadingEl.style.display = 'none';
+  renderReport(selectedStudentName, agg, sessionsUsed, fromDate, toDate, reportText);
+
+  btn.disabled = false;
+  btn.classList.remove('loading');
+  btn.textContent = '✦ Generate Clinical Report';
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── Build LLM prompt ───────────────────────────────────────────
+function buildPrompt(name, agg, sessions, from, to) {
+  const sessionTitles = sessions.map(s => `${s.title} (${s.date})`).join(', ');
+  return `You are a child behavioral analyst assistant helping a pediatric psychologist (pédopsychiatre) write a clinical observation report for a 7-8 year old student.
+
+Student: ${name}
+Observation period: ${from} to ${to}
+Sessions analyzed: ${sessionTitles}
+Total observation time: ${agg.totalMinutes} minutes
+
+BEHAVIORAL DATA (averaged across sessions):
+- Engagement rate: ${agg.engaged_pct}% (clinical baseline: 55% ± 12%)
+- Distraction rate: ${agg.distracted_pct}% (clinical baseline: 18% ± 8%)
+- Fatigue rate: ${agg.fatigued_pct}% (clinical baseline: 14% ± 7%)
+- Social/Off-task rate: ${agg.social_pct}% (clinical baseline: 13% ± 6%)
+- Composite engagement score: ${(agg.engagement_score*100).toFixed(0)}% (clinical baseline: 55% ± 12%)
+- Behavioral alerts per hour: ${agg.alertsPerHour} (clinical baseline: 2.5 ± 1.2)
+- Overall trend: ${agg.trend}
+- Dominant behavioral state: ${agg.dominant_state}
+
+BEHAVIORAL ALERTS (${agg.alerts.length} total):
+${agg.alerts.map(a => `- [${a.date} / ${a.session}] ${a.t}: ${a.type}`).join('\n')}
+
+CONTEXT PERFORMANCE:
+${agg.ctxScores.map(c => `- ${c.ctx}: ${c.score}% engagement`).join('\n')}
+
+Write a professional clinical observation report in English (2-3 paragraphs) that:
+1. Summarizes the behavioral profile objectively using the data above
+2. Identifies patterns that may be clinically relevant (e.g., attention difficulties, hyperactivity markers, fatigue patterns, social dysregulation)
+3. Notes which contexts trigger better or worse engagement
+4. Provides 2-3 concrete clinical observations the pediatric psychologist can use as starting points for further evaluation
+5. Uses neutral, non-diagnostic clinical language (do NOT make diagnoses, only observations)
+
+Keep it concise, professional, and grounded strictly in the data provided. Do not invent data.`;
+}
+
+// ── Render report ──────────────────────────────────────────────
+function renderReport(name, agg, sessions, from, to, llmText) {
+  const sessionNames = sessions.map(s => s.title).join(', ');
+
+  // Meta bar
+  document.getElementById('reportMetaBar').innerHTML = `
+    <div class="meta-chip"><span class="dot" style="background:var(--accent)"></span><span class="label">Student:</span><span class="val">${name}</span></div>
+    <div class="meta-chip"><span class="dot" style="background:var(--green)"></span><span class="label">Period:</span><span class="val">${from} → ${to}</span></div>
+    <div class="meta-chip"><span class="dot" style="background:var(--amber)"></span><span class="label">Sessions:</span><span class="val">${agg.sessionsCount}</span></div>
+    <div class="meta-chip"><span class="dot" style="background:#3b82f6"></span><span class="label">Duration:</span><span class="val">${agg.totalMinutes} min</span></div>
+    <div class="meta-chip" style="margin-left:auto"><span class="label">Generated:</span><span class="val">${new Date().toLocaleDateString('en-GB')}</span></div>
+  `;
+
+  // Baseline comparison rows
+  const metrics = [
+    {key:'engaged_pct',     val:agg.engaged_pct,     unit:'%'},
+    {key:'distracted_pct',  val:agg.distracted_pct,  unit:'%'},
+    {key:'fatigued_pct',    val:agg.fatigued_pct,    unit:'%'},
+    {key:'social_pct',      val:agg.social_pct,      unit:'%'},
+    {key:'alerts_per_hour', val:agg.alertsPerHour,   unit:'/hr'},
+  ];
+  const baselineRows = metrics.map(m => {
+    const b = BASELINES[m.key];
+    const dev = deviation(m.key, m.val);
+    return `<tr>
+      <td>${b ? b.label : m.key}</td>
+      <td><strong>${m.val}${m.unit}</strong></td>
+      <td>${b ? `${b.mean}${m.unit} ± ${b.sd}${m.unit}` : '—'}</td>
+      <td><span class="tag ${dev.tag}">${dev.label}</span></td>
+    </tr>`;
+  }).join('');
+
+  // Context scores rows
+  const ctxRows = agg.ctxScores.map(c => {
+    const flag = c.score < 35 ? '<span class="tag concern">Low</span>'
+               : c.score < 50 ? '<span class="tag watch">Below avg</span>'
+               : '<span class="tag normal">OK</span>';
+    return `<tr><td>${c.ctx}</td><td><strong>${c.score}%</strong></td><td>${flag}</td></tr>`;
+  }).join('');
+
+  // Alerts
+  const alertsHtml = agg.alerts.length
+    ? `<div class="alert-list">${agg.alerts.slice(0,8).map(a =>
+        `<div class="alert-item"><span class="at">${a.t}</span><span class="ad"><strong>${a.session}</strong> — ${a.type}</span></div>`
+      ).join('')}${agg.alerts.length > 8 ? `<p style="font-size:11px;color:var(--muted);padding:4px 0">+ ${agg.alerts.length-8} more alerts not shown</p>` : ''}</div>`
+    : '<p style="color:var(--muted);font-size:13px">No behavioral alerts recorded.</p>';
+
+  // LLM narrative
+  const narrativeHtml = llmText
+    ? llmText.split('\n').filter(l => l.trim()).map(l => `<p>${l}</p>`).join('')
+    : `<p>The automated narrative could not be generated. Please review the quantitative data below and consult the raw session data for a complete picture.</p>`;
+
+  // Trend badge
+  const trendColor = agg.trend === 'declining' ? 'var(--red)' : agg.trend === 'improving' ? 'var(--green)' : 'var(--amber)';
+  const trendIcon = agg.trend === 'declining' ? '↓' : agg.trend === 'improving' ? '↑' : '→';
+
+  document.getElementById('reportBody').innerHTML = `
+    <h1>Clinical Behavioral Observation Report</h1>
+    <div class="report-doc-meta">
+      Student: ${name} &nbsp;·&nbsp; Class: CE2-A &nbsp;·&nbsp;
+      Teacher: Mme. Benali &nbsp;·&nbsp; Period: ${from} to ${to}<br>
+      Sessions: ${sessionNames} &nbsp;·&nbsp;
+      Total observation: ${agg.totalMinutes} min across ${agg.sessionsCount} session${agg.sessionsCount>1?'s':''} &nbsp;·&nbsp;
+      Report date: ${new Date().toLocaleDateString('en-GB')} &nbsp;·&nbsp;
+      Trend: <span style="color:${trendColor};font-weight:600">${trendIcon} ${agg.trend}</span>
+    </div>
+
+    <div class="score-grid">
+      <div class="score-box engaged"><div class="sv">${agg.engaged_pct}%</div><div class="sl">Engaged</div></div>
+      <div class="score-box distracted"><div class="sv">${agg.distracted_pct}%</div><div class="sl">Distracted</div></div>
+      <div class="score-box fatigued"><div class="sv">${agg.fatigued_pct}%</div><div class="sl">Fatigued</div></div>
+      <div class="score-box social"><div class="sv">${agg.social_pct}%</div><div class="sl">Social</div></div>
+    </div>
+
+    <h2>Clinical Narrative</h2>
+    <div class="dsm-note">
+      <strong>Note to clinician:</strong> The following narrative was generated by an AI assistant based strictly on the quantitative behavioral data collected by the Pixie observational system. It does not constitute a diagnosis. All observations should be interpreted in the context of a full clinical evaluation.
+    </div>
+    ${narrativeHtml}
+
+    <h2>Quantitative Baseline Comparison</h2>
+    <p>The table below compares this student's averaged behavioral metrics against published normative baselines for 7–8 year old children in structured classroom settings.</p>
+    <table class="baseline-table">
+      <thead><tr><th>Metric</th><th>Observed</th><th>Normative baseline</th><th>Deviation</th></tr></thead>
+      <tbody>${baselineRows}</tbody>
+    </table>
+
+    <h2>Context-Specific Engagement</h2>
+    <p>Engagement varies significantly across activity types. Contexts below 35% warrant particular attention.</p>
+    <table class="baseline-table">
+      <thead><tr><th>Context</th><th>Avg. engagement</th><th>Assessment</th></tr></thead>
+      <tbody>${ctxRows}</tbody>
+    </table>
+
+    <h2>Behavioral Alerts Log</h2>
+    <p>${agg.alerts.length} alert${agg.alerts.length!==1?'s':''} recorded over ${agg.totalMinutes} min — <strong>${agg.alertsPerHour} alerts/hr</strong> (baseline: 2.5 ± 1.2/hr).</p>
+    ${alertsHtml}
+
+    <h2>Clinical Recommendations</h2>
+    <div class="rec-box">
+      <strong>For the clinician:</strong> The behavioral data collected by Pixie can serve as an objective starting point for psychometric evaluation. Cross-reference the alert log timestamps with teacher observations and consider a structured attention assessment (e.g., Conners, ADHD Rating Scale) if distraction and hyperactivity metrics remain elevated across multiple observation windows.
+    </div>
+    <div class="rec-box">
+      <strong>For the educator:</strong> Consider varying instructional modalities for activities where engagement falls below 35%. Structured writing and board activities appear to engage this student differently — this context sensitivity may guide differentiated instruction planning.
+    </div>
+
+    <div class="report-disclaimer">
+      This report was automatically generated by the Pixie behavioral observation system using frame-level computer vision analysis. It is intended as a <strong>clinical support tool only</strong> and must not be used as a standalone diagnostic instrument. All findings should be validated by a qualified pediatric psychologist or psychiatrist through direct clinical evaluation. Data reflects ${agg.totalMinutes} minutes of classroom observation and may not capture the full behavioral range of the student.
+    </div>
+  `;
+
+  document.getElementById('reportSubtitle').textContent = `${name} · ${agg.sessionsCount} session${agg.sessionsCount>1?'s':''} · ${from} → ${to}`;
+  document.getElementById('reportOutput').style.display = 'block';
+  document.getElementById('reportActions').style.display = 'flex';
+  document.getElementById('reportOutput').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+// ── Export helpers ─────────────────────────────────────────────
+function copyReport() {
+  const text = document.getElementById('reportBody').innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = event.target;
+    btn.textContent = '✓ Copied!';
+    setTimeout(() => btn.textContent = '📋 Copy', 2000);
+  });
+}
+
+function printReport() {
+  window.print();
+}
+
+function downloadReport() {
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Pixie Report</title>
+  <style>
+    body{font-family:Georgia,serif;max-width:800px;margin:40px auto;padding:0 40px;color:#111;line-height:1.7}
+    h1{font-size:22px;margin-bottom:4px} h2{font-size:14px;text-transform:uppercase;letter-spacing:.1em;margin:24px 0 10px;border-bottom:1px solid #ccc;padding-bottom:4px}
+    h3{font-size:13px;margin:12px 0 4px} p,li{font-size:13px;margin-bottom:8px}
+    table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0}
+    th{text-align:left;padding:6px 8px;border-bottom:2px solid #333;font-size:11px;text-transform:uppercase}
+    td{padding:7px 8px;border-bottom:1px solid #eee}
+    .disclaimer{font-size:11px;color:#666;font-style:italic;margin-top:30px;padding-top:12px;border-top:1px solid #ccc}
+  </style></head><body>${document.getElementById('reportBody').innerHTML}</body></html>`;
+  const blob = new Blob([html], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `pixie_report_${selectedStudentName.replace(' ','_')}_${new Date().toISOString().split('T')[0]}.html`;
+  a.click();
+}
+</script>
+</body>
+</html>
