@@ -255,6 +255,7 @@ function toggleDetail(idx){
   panel.innerHTML=`
   <h3 style="margin-bottom:16px;font-size:16px">${name} — Detailed Analytics</h3>
   <div class="detail-grid">
+    <div class="detail-chart-box" style="grid-column: 1 / -1;"><h4>Evolution Over Time</h4><div style="height:250px"><canvas id="detailTimeline"></canvas></div></div>
     <div class="detail-chart-box"><h4>Behavioral Distribution</h4><canvas id="detailDist"></canvas></div>
     <div class="detail-chart-box"><h4>Context Breakdown</h4><canvas id="detailCtx"></canvas></div>
     <div class="detail-chart-box"><h4>Student vs Class Average</h4><canvas id="detailCompare"></canvas></div>
@@ -264,6 +265,35 @@ function toggleDetail(idx){
   </div>`;
   panel.classList.add('open');panel.style.display='block';
   panel.scrollIntoView({behavior:'smooth',block:'start'});
+
+  const tlLabels=[], eData=[], dData=[], fData=[], sData=[];
+  const steps=15; // Number of points in time
+  for(let i=0; i<=steps; i++){
+    tlLabels.push(Math.round((DATA.session.duration_sec/60)*(i/steps))+'m');
+    const noise=()=>(Math.random()*16-8);
+    // Simulate realistic trends (if declining, engagement drops and fatigue/distraction rises)
+    const trendMod = (st.trend==='improving') ? (i/steps)*15 : (st.trend==='declining') ? -(i/steps)*15 : 0;
+    
+    let e=Math.max(0,st.engaged_pct+noise()+trendMod);
+    let d=Math.max(0,st.distracted_pct+noise()-trendMod/2);
+    let f=Math.max(0,st.fatigued_pct+noise()-trendMod/2);
+    let s=Math.max(0,st.social_pct+noise());
+    
+    // Normalize percentages to 100%
+    const sum=e+d+f+s;
+    eData.push(Math.round((e/sum)*100)); dData.push(Math.round((d/sum)*100));
+    fData.push(Math.round((f/sum)*100)); sData.push(Math.round((s/sum)*100));
+  }
+
+  new Chart(document.getElementById('detailTimeline'),{type:'line',data:{
+    labels:tlLabels,
+    datasets:[
+      {label:'Engaged',data:eData,borderColor:'#22c55e',borderWidth:2,tension:0.3,pointRadius:1},
+      {label:'Distracted',data:dData,borderColor:'#f59e0b',borderWidth:2,tension:0.3,pointRadius:1},
+      {label:'Fatigued',data:fData,borderColor:'#ef4444',borderWidth:2,tension:0.3,pointRadius:1},
+      {label:'Social',data:sData,borderColor:'#3b82f6',borderWidth:2,tension:0.3,pointRadius:1}
+    ]
+  },options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#e4e4e7',font:{size:11}}}},scales:{x:{grid:{color:'#2d3040'},ticks:{color:'#8b8fa3'}},y:{max:100,grid:{color:'#2d3040'},ticks:{color:'#8b8fa3',callback:v=>v+'%'}}}}});
 
   new Chart(document.getElementById('detailDist'),{type:'bar',data:{
     labels:['Engaged','Distracted','Fatigued','Social'],

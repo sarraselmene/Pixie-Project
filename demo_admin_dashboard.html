@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Pixie — Admin Dashboard (Demo)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0f1117;--sf:#1a1d27;--card:#22252f;--bd:#2d3040;--tx:#e4e4e7;--mt:#8b8fa3;--ac:#6366f1;--ok:#22c55e;--er:#ef4444;--warn:#f59e0b}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;display:flex}
+/* Sidebar */
+.sidebar{width:240px;background:var(--sf);border-right:1px solid var(--bd);padding:20px 0;display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:10}
+.sidebar .logo{font-size:22px;font-weight:700;padding:0 20px 24px;background:linear-gradient(135deg,#6366f1,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.nav-item{padding:10px 20px;font-size:13px;font-weight:500;color:var(--mt);cursor:pointer;border-left:3px solid transparent;transition:.2s}
+.nav-item:hover{color:var(--tx);background:rgba(99,102,241,.08)}
+.nav-item.active{color:var(--ac);border-left-color:var(--ac);background:rgba(99,102,241,.1)}
+.sidebar-footer{margin-top:auto;padding:16px 20px;font-size:11px;color:var(--mt);border-top:1px solid var(--bd)}
+.sidebar-footer a{color:var(--ac);text-decoration:none}
+/* Main */
+.main{margin-left:240px;flex:1;padding:28px;min-height:100vh}
+.page-title{font-size:22px;font-weight:700;margin-bottom:4px}
+.page-sub{font-size:13px;color:var(--mt);margin-bottom:24px}
+.section{display:none}.section.active{display:block}
+/* Cards */
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:20px;margin-bottom:16px}
+.card h3{font-size:14px;font-weight:600;margin-bottom:14px;color:var(--mt);text-transform:uppercase;letter-spacing:1px}
+/* Form */
+.form-row{display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.form-group{display:flex;flex-direction:column;gap:4px;flex:1;min-width:180px}
+.form-group label{font-size:11px;font-weight:600;color:var(--mt);text-transform:uppercase;letter-spacing:.5px}
+input,select,textarea{background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:9px 12px;font-size:13px;font-family:inherit;transition:.2s}
+input:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px rgba(99,102,241,.15)}
+/* Buttons */
+.btn{padding:9px 18px;border-radius:8px;border:none;font-size:13px;font-weight:600;cursor:pointer;transition:.2s;font-family:inherit;display:inline-flex;align-items:center;gap:6px}
+.btn-primary{background:var(--ac);color:#fff}.btn-primary:hover{background:#5558e6}
+.btn-success{background:var(--ok);color:#fff}.btn-success:hover{background:#1db954}
+.btn-danger{background:transparent;color:var(--er);border:1px solid var(--er)}.btn-danger:hover{background:var(--er);color:#fff}
+.btn-ghost{background:transparent;color:var(--mt);border:1px solid var(--bd)}.btn-ghost:hover{color:var(--tx);border-color:var(--mt)}
+.btn-sm{padding:5px 10px;font-size:11px}
+/* Table */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mt);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--bd);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+td{padding:8px 10px;border-bottom:1px solid var(--bd)}
+tr:hover{background:rgba(99,102,241,.04)}
+/* Stats */
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;text-align:center}
+.stat .num{font-size:28px;font-weight:700;background:linear-gradient(135deg,#6366f1,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stat .lbl{font-size:11px;color:var(--mt);margin-top:4px}
+/* Upload / Enrollment */
+.upload-zone{border:2px dashed var(--bd);border-radius:12px;padding:32px;text-align:center;cursor:pointer;transition:.2s;color:var(--mt)}
+.upload-zone:hover,.upload-zone.dragover{border-color:var(--ac);background:rgba(99,102,241,.06);color:var(--tx)}
+.upload-zone .icon{font-size:32px;margin-bottom:8px}
+.photo-preview{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.photo-thumb{width:64px;height:64px;border-radius:8px;object-fit:cover;border:2px solid var(--bd)}
+/* Toast */
+.toast{position:fixed;bottom:20px;right:20px;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 18px;font-size:13px;z-index:999;display:none;animation:fadeIn .3s}
+.toast.ok{border-color:var(--ok)}.toast.err{border-color:var(--er)}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+/* Badge */
+.badge{font-size:10px;padding:2px 7px;border-radius:10px;font-weight:600;display:inline-block}
+.badge-ok{background:rgba(34,197,94,.15);color:var(--ok)}.badge-pending{background:rgba(245,158,11,.15);color:var(--warn)}
+/* Demo banner */
+.demo-banner{background:linear-gradient(90deg,rgba(99,102,241,.15),rgba(167,139,250,.15));border:1px solid rgba(99,102,241,.3);border-radius:10px;padding:10px 16px;font-size:12px;color:var(--mt);margin-bottom:20px;display:flex;align-items:center;gap:8px}
+.demo-banner strong{color:var(--ac)}
+.demo-pill{display:inline-block;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;letter-spacing:.8px;text-transform:uppercase;margin-right:4px}
+/* Enroll log */
+.enroll-log-line{font-size:11px;line-height:1.6}
+.enroll-log-line.ok{color:var(--ok)}.enroll-log-line.info{color:var(--mt)}.enroll-log-line.warn{color:var(--warn)}
+/* Report button */
+.btn-report{background:transparent;color:var(--ac);border:1px solid var(--ac)}.btn-report:hover{background:var(--ac);color:#fff}
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal{background:var(--card);border:1px solid var(--bd);border-radius:16px;width:100%;max-width:560px;max-height:85vh;overflow-y:auto;animation:fadeIn .25s}
+.modal-header{padding:20px 24px 0;display:flex;align-items:center;justify-content:space-between}
+.modal-header h2{font-size:16px;font-weight:700}
+.modal-close{background:none;border:none;color:var(--mt);font-size:20px;cursor:pointer;line-height:1;padding:4px 8px;border-radius:6px;transition:.2s}.modal-close:hover{background:var(--bd);color:var(--tx)}
+.modal-body{padding:20px 24px 24px;display:flex;flex-direction:column;gap:16px}
+.report-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.report-meta-item{background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:10px 14px}
+.report-meta-item .lbl{font-size:10px;color:var(--mt);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px}
+.report-meta-item .val{font-size:13px;font-weight:600;color:var(--tx)}
+.report-section{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:14px 16px}
+.report-section h4{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--mt);margin-bottom:12px}
+.bar-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px}
+.bar-row .bar-lbl{width:80px;color:var(--mt);text-align:right}
+.bar-track{flex:1;height:7px;background:var(--bd);border-radius:4px;overflow:hidden}
+.bar-fill{height:100%;border-radius:4px;transition:width .6s ease}
+.bar-val{width:36px;font-weight:600;font-size:12px}
+.alert-row{display:flex;align-items:flex-start;gap:8px;font-size:12px;padding:6px 0;border-bottom:1px solid var(--bd)}
+.alert-row:last-child{border-bottom:none}
+.alert-dot{width:8px;height:8px;border-radius:50%;background:var(--er);flex-shrink:0;margin-top:3px}
+.alert-text{flex:1;color:var(--tx)}.alert-time{color:var(--mt);font-size:11px;white-space:nowrap}
+.report-trend{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.trend-up{color:var(--ok)}.trend-down{color:var(--er)}.trend-stable{color:var(--mt)}
+.modal-footer{padding:0 24px 20px;display:flex;justify-content:flex-end;gap:10px}
+</style></head><body>
+
+<div class="sidebar">
+  <div class="logo">Pixie Admin</div>
+  <div class="nav-item active" onclick="showTab('overview')"> Overview</div>
+  <div class="nav-item" onclick="showTab('teachers')">Teachers</div>
+  <div class="nav-item" onclick="showTab('classes')">Classes</div>
+  <div class="nav-item" onclick="showTab('students')"> Students</div>
+  <div class="nav-item" onclick="showTab('enroll')">Enrollment</div>
+  <div class="sidebar-footer">
+    
+  </div>
+</div>
+
+<div class="main">
+
+<!-- ═══ OVERVIEW ═══ -->
+<div class="section active" id="sec-overview">
+  <div class="demo-banner"><span class="demo-pill">Demo</span> Pre-loaded with sample data from <strong>École X — CE2-A</strong>. All changes are local and not persisted.</div>
+  <div class="page-title">School Administration</div>
+  <div class="page-sub">Manage your school, classes, and student enrollment</div>
+  <div class="stats" id="overviewStats"></div>
+  <div class="card">
+    <h3>School Settings</h3>
+    <div class="form-row">
+      <div class="form-group"><label>School Name</label><input id="cfgSchool" placeholder="École Primaire..." value="École X"></div>
+      <div class="form-group"><label>Academic Year</label><input id="cfgYear" placeholder="2025-2026" value="2025-2026"></div>
+    </div>
+    <button class="btn btn-primary" onclick="saveConfig()">Save Settings</button>
+  </div>
+</div>
+
+<!-- ═══ TEACHERS ═══ -->
+<div class="section" id="sec-teachers">
+  <div class="page-title">Teachers</div>
+  <div class="page-sub">Manage teaching staff</div>
+  <div class="card">
+    <h3>Add Teacher</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Name</label><input id="tName" placeholder="Full name"></div>
+      <div class="form-group"><label>Email</label><input id="tEmail" placeholder="email@school.com"></div>
+      <div class="form-group" style="justify-content:flex-end"><button class="btn btn-primary" onclick="addTeacher()">Add Teacher</button></div>
+    </div>
+  </div>
+  <div class="card"><h3>Staff List</h3><table><thead><tr><th>Name</th><th>Email</th><th>Added</th><th></th></tr></thead><tbody id="teacherTable"></tbody></table></div>
+</div>
+
+<!-- ═══ CLASSES ═══ -->
+<div class="section" id="sec-classes">
+  <div class="page-title">Classes</div>
+  <div class="page-sub">Create and manage classroom groups</div>
+  <div class="card">
+    <h3>Add Class</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Class Name</label><input id="cName" placeholder="CM1-A"></div>
+      <div class="form-group"><label>Academic Year</label><input id="cYear" placeholder="2025-2026"></div>
+      <div class="form-group"><label>Assigned Teacher</label><select id="cTeacher"><option value="">— Select —</option></select></div>
+      <div class="form-group" style="justify-content:flex-end"><button class="btn btn-primary" onclick="addClass()">Add Class</button></div>
+    </div>
+  </div>
+  <div class="card"><h3>Class List</h3><table><thead><tr><th>Name</th><th>Year</th><th>Teacher</th><th></th></tr></thead><tbody id="classTable"></tbody></table></div>
+</div>
+
+<!-- ═══ STUDENTS ═══ -->
+<div class="section" id="sec-students">
+  <div class="page-title">Students</div>
+  <div class="page-sub">All enrolled students and their status</div>
+  <div class="card">
+    <h3>Add Student</h3>
+    <div class="form-row">
+      <div class="form-group"><label>Student Name</label><input id="sName" placeholder="Full name"></div>
+      <div class="form-group"><label>Class</label><select id="sClass"><option value="">— Select —</option></select></div>
+      <div class="form-group" style="justify-content:flex-end"><button class="btn btn-primary" onclick="addStudent()">Add Student</button></div>
+    </div>
+  </div>
+  <div class="card"><h3>Student Roster</h3><table><thead><tr><th>ID</th><th>Name</th><th>Class</th><th>Photo</th><th>Enrolled</th><th></th></tr></thead><tbody id="studentTable"></tbody></table></div>
+</div>
+
+<!-- ═══ ENROLLMENT ═══ -->
+<div class="section" id="sec-enroll">
+  <div class="page-title">Face Enrollment</div>
+  <div class="page-sub">Upload student photos and run the face recognition enrollment pipeline</div>
+  <div class="card">
+    <h3>Upload Photos</h3>
+    <div class="form-row"><div class="form-group"><label>Student Name (must match folder name)</label>
+      <select id="eName">
+        <option value="">— Select student —</option>
+      </select>
+    </div></div>
+    <div class="upload-zone" id="dropZone" onclick="document.getElementById('photoInput').click()">
+      <div class="icon">📷</div>
+      <div>Drag & drop photos here or <strong>click to browse</strong></div>
+      <div style="font-size:11px;margin-top:4px">JPG, PNG — Multiple photos improve accuracy</div>
+    </div>
+    <input type="file" id="photoInput" multiple accept="image/*" style="display:none" onchange="handleFiles(this.files)">
+    <div class="photo-preview" id="photoPreview"></div>
+  </div>
+  <div class="card">
+    <h3>Run Enrollment Pipeline</h3>
+    <p style="font-size:13px;color:var(--mt);margin-bottom:12px">This will process all photos in the <code>enrollment/</code> directory, extract face embeddings, and register students for recognition.</p>
+    <button class="btn btn-success" onclick="runEnrollment()" id="enrollBtn">Run Face Enrollment</button>
+    <pre id="enrollOutput" style="margin-top:12px;background:var(--bg);border-radius:8px;padding:12px;font-size:11px;max-height:300px;overflow-y:auto;display:none;white-space:pre-wrap"></pre>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+</div>
+
+<!-- ═══ REPORT MODAL ═══ -->
+<div class="modal-overlay" id="reportModal" style="display:none" onclick="if(event.target===this)closeReport()">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="reportTitle">Student Report</h2>
+      <button class="modal-close" onclick="closeReport()">✕</button>
+    </div>
+    <div class="modal-body" id="reportBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" onclick="closeReport()">Close</button>
+      <button class="btn btn-primary btn-sm" onclick="toast('PDF export coming soon!',true);closeReport()">⬇ Export PDF</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════
+//  DEMO DATA  — matches session dashboard
+// ════════════════════════════════════════
+let DATA = {
+  config: {
+    school_name: 'École X',
+    academic_year: '2025-2026'
+  },
+  teachers: [
+    { id: 1, name: 'Mme. Benali', email: 'benali@ecole-X.tn', created_at: '2025-09-01T08:00:00' },
+    { id: 2, name: 'M. Trabelsi', email: 'trabelsi@ecole-X.tn', created_at: '2025-09-01T08:15:00' },
+    { id: 3, name: 'Mme. Gharbi',  email: 'gharbi@ecole-X.tn',  created_at: '2025-09-02T09:00:00' }
+  ],
+  classes: [
+    { id: 1, name: 'CE2-A', academic_year: '2025-2026', teacher_id: 1, teacher_name: 'Mme. Benali' },
+    { id: 2, name: 'CE2-B', academic_year: '2025-2026', teacher_id: 2, teacher_name: 'M. Trabelsi' },
+    { id: 3, name: 'CM1-A', academic_year: '2025-2026', teacher_id: 3, teacher_name: 'Mme. Gharbi' }
+  ],
+  students: [
+    { persistent_id: 'Sarra_Salmene',  name: 'Sarra Salmene',  class_name: 'CE2-A', photo_path: 'enrollment/Sarra_Salmene.png',  enrollment_date: '2025-09-05T10:00:00' },
+    { persistent_id: 'Eya_Mhiri',      name: 'Eya Mhiri',      class_name: 'CE2-A', photo_path: 'enrollment/Eya_Mhiri.png',      enrollment_date: '2025-09-05T10:05:00' },
+    { persistent_id: 'Adam_Bouzid',    name: 'Adam Bouzid',    class_name: 'CE2-A', photo_path: 'enrollment/Adam_Bouzid.png',    enrollment_date: '2025-09-05T10:10:00' },
+    { persistent_id: 'Lina_Karoui',    name: 'Lina Karoui',    class_name: 'CE2-A', photo_path: 'enrollment/Lina_Karoui.png',    enrollment_date: '2025-09-05T10:15:00' },
+    { persistent_id: 'Omar_Ferchichi', name: 'Omar Ferchichi', class_name: 'CE2-A', photo_path: null, enrollment_date: '2025-09-06T09:00:00' },
+    { persistent_id: 'Nour_Hamdi',     name: 'Nour Hamdi',     class_name: 'CE2-B', photo_path: 'enrollment/Nour_Hamdi.png',     enrollment_date: '2025-09-05T11:00:00' },
+    { persistent_id: 'Yassine_Aouini', name: 'Yassine Aouini', class_name: 'CE2-B', photo_path: null, enrollment_date: '2025-09-05T11:05:00' },
+    { persistent_id: 'Farah_Nasri',    name: 'Farah Nasri',    class_name: 'CM1-A', photo_path: 'enrollment/Farah_Nasri.png',    enrollment_date: '2025-09-07T08:30:00' }
+  ],
+  nextTeacherId: 4,
+  nextClassId: 4
+};
+
+let idCounter = 1000;
+function genId(name){ return name.trim().replace(/\s+/g,'_') + '_' + (++idCounter) }
+
+// ════════ UI Helpers ════════
+function showTab(tab){
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('sec-'+tab).classList.add('active');
+  const tabs=['overview','teachers','classes','students','enroll'];
+  document.querySelectorAll('.nav-item')[tabs.indexOf(tab)].classList.add('active');
+  refresh();
+}
+
+function toast(msg, ok=true){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='toast '+(ok?'ok':'err');
+  t.style.display='block';
+  setTimeout(()=>t.style.display='none', 3000);
+}
+
+// ════════ Config ════════
+function loadConfig(){
+  document.getElementById('cfgSchool').value = DATA.config.school_name || '';
+  document.getElementById('cfgYear').value   = DATA.config.academic_year || '';
+}
+function saveConfig(){
+  DATA.config.school_name   = document.getElementById('cfgSchool').value;
+  DATA.config.academic_year = document.getElementById('cfgYear').value;
+  toast('Settings saved');
+}
+
+// ════════ Teachers ════════
+function loadTeachers(){
+  document.getElementById('teacherTable').innerHTML =
+    DATA.teachers.map(t=>`
+      <tr>
+        <td>${t.name}</td>
+        <td>${t.email||'—'}</td>
+        <td>${(t.created_at||'').split('T')[0]}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="delTeacher(${t.id})">Remove</button></td>
+      </tr>`).join('') ||
+    '<tr><td colspan="4" style="color:var(--mt);text-align:center">No teachers yet</td></tr>';
+
+  // Sync teacher select in Classes tab
+  const sel = document.getElementById('cTeacher');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">— Select —</option>' +
+    DATA.teachers.map(t=>`<option value="${t.id}">${t.name}</option>`).join('');
+  sel.value = prev;
+}
+function addTeacher(){
+  const n = document.getElementById('tName').value.trim();
+  if(!n) return toast('Name required', false);
+  DATA.teachers.push({
+    id: DATA.nextTeacherId++,
+    name: n,
+    email: document.getElementById('tEmail').value,
+    created_at: new Date().toISOString()
+  });
+  document.getElementById('tName').value = '';
+  document.getElementById('tEmail').value = '';
+  toast('Teacher added');
+  loadTeachers();
+}
+function delTeacher(id){
+  if(!confirm('Remove this teacher?')) return;
+  DATA.teachers = DATA.teachers.filter(t=>t.id!==id);
+  toast('Teacher removed');
+  loadTeachers();
+}
+
+// ════════ Classes ════════
+function loadClasses(){
+  document.getElementById('classTable').innerHTML =
+    DATA.classes.map(c=>`
+      <tr>
+        <td><strong>${c.name}</strong></td>
+        <td>${c.academic_year||'—'}</td>
+        <td>${c.teacher_name||'—'}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="delClass(${c.id})">Remove</button></td>
+      </tr>`).join('') ||
+    '<tr><td colspan="4" style="color:var(--mt);text-align:center">No classes yet</td></tr>';
+
+  // Sync class select in Students tab
+  const sel = document.getElementById('sClass');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">— Select —</option>' +
+    DATA.classes.map(c=>`<option value="${c.name}">${c.name}</option>`).join('');
+  sel.value = prev;
+}
+function addClass(){
+  const n = document.getElementById('cName').value.trim();
+  if(!n) return toast('Name required', false);
+  const tid = document.getElementById('cTeacher').value;
+  const teacher = DATA.teachers.find(t=>t.id==tid);
+  DATA.classes.push({
+    id: DATA.nextClassId++,
+    name: n,
+    academic_year: document.getElementById('cYear').value || DATA.config.academic_year,
+    teacher_id: tid || null,
+    teacher_name: teacher ? teacher.name : '—'
+  });
+  document.getElementById('cName').value = '';
+  toast('Class added');
+  loadClasses();
+}
+function delClass(id){
+  if(!confirm('Remove this class?')) return;
+  DATA.classes = DATA.classes.filter(c=>c.id!==id);
+  toast('Class removed');
+  loadClasses();
+}
+
+// ════════ Students ════════
+function loadStudents(){
+  document.getElementById('studentTable').innerHTML =
+    DATA.students.map(s=>`
+      <tr>
+        <td><code style="color:var(--ac)">${s.persistent_id}</code></td>
+        <td><strong>${s.name||'—'}</strong></td>
+        <td>${s.class_name||'—'}</td>
+        <td>${s.photo_path
+          ? '<span class="badge badge-ok">✓ Photo</span>'
+          : '<span class="badge badge-pending">No photo</span>'}</td>
+        <td>${(s.enrollment_date||'').split('T')[0]}</td>
+        <td style="display:flex;gap:6px;align-items:center">
+          <button class="btn btn-report btn-sm" onclick="openReport('${s.persistent_id}')">📄 Report</button>
+          <button class="btn btn-danger btn-sm" onclick="delStudent('${s.persistent_id}')">Remove</button>
+        </td>
+      </tr>`).join('') ||
+    '<tr><td colspan="6" style="color:var(--mt);text-align:center">No students enrolled yet</td></tr>';
+
+  // Sync enrollment student select
+  const sel = document.getElementById('eName');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">— Select student —</option>' +
+    DATA.students.map(s=>`<option value="${s.persistent_id}">${s.name}</option>`).join('');
+  sel.value = prev;
+}
+function addStudent(){
+  const n = document.getElementById('sName').value.trim();
+  if(!n) return toast('Name required', false);
+  const pid = n.replace(/\s+/g,'_');
+  DATA.students.push({
+    persistent_id: pid,
+    name: n,
+    class_name: document.getElementById('sClass').value,
+    photo_path: null,
+    enrollment_date: new Date().toISOString()
+  });
+  document.getElementById('sName').value = '';
+  toast('Student added');
+  loadStudents();
+}
+function delStudent(pid){
+  if(!confirm('Remove this student?')) return;
+  DATA.students = DATA.students.filter(s=>s.persistent_id!==pid);
+  toast('Student removed');
+  loadStudents();
+}
+
+// ════════ Enrollment ════════
+const dropZone = document.getElementById('dropZone');
+dropZone.addEventListener('dragover',  e=>{e.preventDefault(); dropZone.classList.add('dragover')});
+dropZone.addEventListener('dragleave', ()=>dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop',      e=>{e.preventDefault(); dropZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files)});
+
+function handleFiles(files){
+  const pid = document.getElementById('eName').value;
+  if(!pid) return toast('Select a student first', false);
+  const preview = document.getElementById('photoPreview');
+  for(const f of files){
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(f);
+    img.className = 'photo-thumb';
+    preview.appendChild(img);
+    // Mark student as having a photo
+    const s = DATA.students.find(s=>s.persistent_id===pid);
+    if(s) s.photo_path = 'enrollment/'+pid+'.png';
+  }
+  const st = DATA.students.find(s=>s.persistent_id===pid);
+  toast(`${files.length} photo(s) uploaded for ${st ? st.name : pid}`);
+  loadStudents();
+}
+
+function runEnrollment(){
+  const btn = document.getElementById('enrollBtn');
+  const out = document.getElementById('enrollOutput');
+  btn.disabled = true; btn.textContent = ' Processing...';
+  out.style.display = 'block'; out.innerHTML = '';
+
+  const enrolled = DATA.students.filter(s=>s.photo_path);
+  const missing  = DATA.students.filter(s=>!s.photo_path);
+
+  const lines = [
+    {t:0,   cls:'info', text:'[Pixie] Starting face enrollment pipeline...'},
+    {t:300,  cls:'info', text:'[Pixie] Scanning enrollment/ directory...'},
+    {t:600,  cls:'info', text:`[Pixie] Found ${enrolled.length} student folder(s) with photos.`},
+    ...enrolled.map((s,i)=>({
+      t: 900 + i*400, cls:'info',
+      text:`[Pixie] Processing ${s.persistent_id}...`
+    })),
+    ...enrolled.map((s,i)=>({
+      t: 1100 + i*400, cls:'ok',
+      text:`[OK]    Face embedding extracted for ${s.name} (${s.class_name})`
+    })),
+    ...missing.map((s,i)=>({
+      t: 900 + enrolled.length*400 + i*200, cls:'warn',
+      text:`[WARN]  No photos found for ${s.name} — skipping`
+    })),
+    {t: 900 + (enrolled.length*400) + (missing.length*200) + 200, cls:'info',  text:'[Pixie] Writing embeddings to face_db.pkl...'},
+    {t: 900 + (enrolled.length*400) + (missing.length*200) + 500, cls:'ok',    text:`[OK]    Enrollment complete. ${enrolled.length} student(s) registered.`},
+    {t: 900 + (enrolled.length*400) + (missing.length*200) + 700, cls:'info',  text:'[Pixie] Face recognition ready for next session.'},
+  ].sort((a,b)=>a.t-b.t);
+
+  let i=0;
+  function step(){
+    if(i>=lines.length){
+      btn.disabled=false; btn.textContent='Run Face Enrollment';
+      toast(`Enrollment complete! ${enrolled.length} student(s) registered.`, true);
+      loadStudents(); return;
+    }
+    const l=lines[i++];
+    const span=document.createElement('div');
+    span.className='enroll-log-line '+l.cls;
+    span.textContent=l.text;
+    out.appendChild(span);
+    out.scrollTop=out.scrollHeight;
+    setTimeout(step, lines[i]? lines[i].t - l.t : 400);
+  }
+  setTimeout(step, 0);
+}
+
+// ════════ Overview Stats ════════
+function renderStats(){
+  const withPhoto = DATA.students.filter(s=>s.photo_path).length;
+  document.getElementById('overviewStats').innerHTML=`
+    <div class="stat"><div class="num">${DATA.teachers.length}</div><div class="lbl">Teachers</div></div>
+    <div class="stat"><div class="num">${DATA.classes.length}</div><div class="lbl">Classes</div></div>
+    <div class="stat"><div class="num">${DATA.students.length}</div><div class="lbl">Students</div></div>
+    <div class="stat"><div class="num">${withPhoto}</div><div class="lbl">With Photos</div></div>`;
+}
+
+// ════════ Report Modal ════════
+// Per-student demo analytics aligned with the session dashboard data
+const STUDENT_REPORTS = {
+  Sarra_Salmene: {
+    sessions: 3,
+    avg_engagement: 30,
+    dominant_state: 'Social / Restless',
+    trend: 'stable',
+    engaged_pct: 25, distracted_pct: 28, fatigued_pct: 4, social_pct: 43,
+    alerts: [
+      { time:'S1 00:02:00', text:'Hyperactive burst — excessive movement' },
+      { time:'S1 00:07:30', text:'Distracted / Daydreaming' },
+      { time:'S2 00:01:00', text:'Social / Restless — dominating group' },
+      { time:'S2 00:06:40', text:'Hyperactive burst — out of seat' },
+      { time:'S3 00:01:40', text:'Hyperactive burst — out of seat' },
+      { time:'S3 00:08:20', text:'Social / Restless — disrupting neighbor' },
+    ],
+    note: 'Sarra shows consistent hyperactivity across all three sessions. Engagement is highest during writing tasks. Consider structured seating and short focus intervals.'
+  },
+  Eya_Mhiri: {
+    sessions: 3,
+    avg_engagement: 55,
+    dominant_state: 'Engaged / Active',
+    trend: 'declining',
+    engaged_pct: 52, distracted_pct: 7, fatigued_pct: 37, social_pct: 4,
+    alerts: [
+      { time:'S1 00:25:00', text:'Fatigued / Disengaged' },
+      { time:'S1 00:38:20', text:'Fatigued / Disengaged' },
+      { time:'S2 00:15:00', text:'Fatigued / Disengaged' },
+      { time:'S2 00:30:00', text:'Fatigued / Disengaged — prolonged low energy' },
+      { time:'S3 00:23:20', text:'Fatigued / Disengaged — critical low energy' },
+    ],
+    note: 'Eya starts sessions strong but fatigue builds over time, especially during writing tasks. Engagement is declining across sessions. A break mid-session may help.'
+  }
+};
+
+function openReport(pid){
+  const s = DATA.students.find(s => s.persistent_id === pid);
+  if(!s) return;
+  const r = STUDENT_REPORTS[pid] || {
+    sessions: 1, avg_engagement: 50, dominant_state: 'N/A', trend: 'stable',
+    engaged_pct:50, distracted_pct:20, fatigued_pct:20, social_pct:10,
+    alerts:[], note:'No detailed session data available yet for this student.'
+  };
+
+  document.getElementById('reportTitle').textContent = `📄 Report — ${s.name}`;
+
+  const trendIcon  = r.trend==='improving'?'↑ Improving':r.trend==='declining'?'↓ Declining':'→ Stable';
+  const trendClass = r.trend==='improving'?'trend-up':r.trend==='declining'?'trend-down':'trend-stable';
+
+  const bars = [
+    {label:'Engaged',   pct:r.engaged_pct,    color:'#22c55e'},
+    {label:'Distracted',pct:r.distracted_pct, color:'#f59e0b'},
+    {label:'Fatigued',  pct:r.fatigued_pct,   color:'#ef4444'},
+    {label:'Social',    pct:r.social_pct,      color:'#3b82f6'},
+  ];
+
+  document.getElementById('reportBody').innerHTML = `
+    <div class="report-meta">
+      <div class="report-meta-item"><div class="lbl">Student ID</div><div class="val" style="color:var(--ac);font-family:monospace">${s.persistent_id}</div></div>
+      <div class="report-meta-item"><div class="lbl">Class</div><div class="val">${s.class_name||'—'}</div></div>
+      <div class="report-meta-item"><div class="lbl">Sessions Recorded</div><div class="val">${r.sessions}</div></div>
+      <div class="report-meta-item"><div class="lbl">Avg. Engagement</div><div class="val" style="color:var(--ac)">${r.avg_engagement}%</div></div>
+      <div class="report-meta-item"><div class="lbl">Dominant State</div><div class="val">${r.dominant_state}</div></div>
+      <div class="report-meta-item"><div class="lbl">Trend</div><div class="val report-trend ${trendClass}">${trendIcon}</div></div>
+    </div>
+
+    <div class="report-section">
+      <h4>Behavioural Breakdown (avg. across sessions)</h4>
+      ${bars.map(b=>`
+        <div class="bar-row">
+          <span class="bar-lbl">${b.label}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${b.pct}%;background:${b.color}"></div></div>
+          <span class="bar-val" style="color:${b.color}">${b.pct}%</span>
+        </div>`).join('')}
+    </div>
+
+    ${r.alerts.length ? `
+    <div class="report-section">
+      <h4>Recent Alerts (${r.alerts.length})</h4>
+      ${r.alerts.map(a=>`
+        <div class="alert-row">
+          <div class="alert-dot"></div>
+          <div class="alert-text">${a.text}</div>
+          <div class="alert-time">${a.time}</div>
+        </div>`).join('')}
+    </div>` : ''}
+
+    <div class="report-section">
+      <h4>Teacher Notes</h4>
+      <p style="font-size:13px;color:var(--mt);line-height:1.6">${r.note}</p>
+    </div>`;
+
+  document.getElementById('reportModal').style.display = 'flex';
+}
+
+function closeReport(){
+  document.getElementById('reportModal').style.display = 'none';
+}
+
+// ════════
+function refresh(){
+  loadConfig();
+  loadTeachers();
+  loadClasses();
+  loadStudents();
+  renderStats();
+}
+
+refresh();
+</script>
+</body></html>

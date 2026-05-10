@@ -37,6 +37,7 @@ class HoldingBuffer:
     Tracks disappeared track_ids and allows them to be resurrected
     if a new track appears nearby within the hold period.
     """
+
     def __init__(self, hold_frames, iou_threshold):
         self.hold_frames = hold_frames
         self.iou_threshold = iou_threshold
