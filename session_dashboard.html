@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pixie — Session Dashboard</title>
+<meta name="description" content="Pixie behavioral analytics dashboard for classroom session review">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0f1117;--surface:#1a1d27;--card:#22252f;--border:#2d3040;
+  --text:#e4e4e7;--muted:#8b8fa3;--accent:#6366f1;
+  --engaged:#22c55e;--distracted:#f59e0b;--fatigued:#ef4444;--social:#3b82f6;
+  --present:#22c55e;--absent:#ef4444;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+
+/* Top Bar */
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 28px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.topbar .logo{font-size:20px;font-weight:700;background:linear-gradient(135deg,#6366f1,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.topbar select{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;min-width:200px}
+.topbar .meta{display:flex;gap:18px;margin-left:auto;font-size:13px;color:var(--muted)}
+.topbar .meta span{display:flex;align-items:center;gap:5px}
+.topbar .meta .label{color:var(--muted);font-weight:500}
+.topbar .meta .val{color:var(--text);font-weight:600}
+
+/* Container */
+.container{max-width:1400px;margin:0 auto;padding:24px}
+.section-title{font-size:15px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin:24px 0 12px}
+
+/* Context Timeline */
+.timeline-bar{display:flex;height:36px;border-radius:10px;overflow:hidden;margin-bottom:8px;background:var(--card)}
+.timeline-seg{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.5);transition:opacity .2s}
+.timeline-seg:hover{opacity:.85}
+.timeline-labels{display:flex;gap:14px;margin-bottom:20px;flex-wrap:wrap}
+.timeline-labels .chip{font-size:11px;display:flex;align-items:center;gap:5px;color:var(--muted)}
+.timeline-labels .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+
+/* Gauge Cards */
+.gauges{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:8px}
+.gauge-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;text-align:center;position:relative;overflow:hidden}
+.gauge-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.gauge-card.engaged::before{background:var(--engaged)}.gauge-card.distracted::before{background:var(--distracted)}
+.gauge-card.fatigued::before{background:var(--fatigued)}.gauge-card.social::before{background:var(--social)}
+.gauge-card canvas{margin:0 auto 8px}
+.gauge-card .pct{font-size:28px;font-weight:700}.gauge-card .lbl{font-size:12px;color:var(--muted);font-weight:500}
+
+/* Student Grid */
+.student-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.student-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:all .2s}
+.student-card:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 8px 24px rgba(99,102,241,.12)}
+.student-card.absent{opacity:.5}
+.sc-header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.sc-avatar{width:40px;height:40px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;color:#fff;flex-shrink:0}
+.sc-name{font-weight:600;font-size:14px}.sc-pid{font-size:11px;color:var(--muted)}
+.sc-badges{margin-left:auto;display:flex;gap:6px}
+.badge{font-size:10px;padding:3px 8px;border-radius:20px;font-weight:600}
+.badge.present{background:rgba(34,197,94,.15);color:var(--present)}.badge.absent{background:rgba(239,68,68,.15);color:var(--absent)}
+.badge.alert{background:rgba(239,68,68,.15);color:var(--fatigued)}
+.sc-bars{display:flex;flex-direction:column;gap:6px}
+.sc-bar-row{display:flex;align-items:center;gap:8px;font-size:11px}
+.sc-bar-label{width:70px;color:var(--muted);text-align:right}
+.sc-bar-track{flex:1;height:6px;background:var(--surface);border-radius:3px;overflow:hidden}
+.sc-bar-fill{height:100%;border-radius:3px;transition:width .5s ease}
+.sc-bar-val{width:36px;font-weight:600;font-size:11px}
+.sc-footer{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:12px}
+.sc-engagement{font-weight:700;font-size:18px}
+.sc-trend{display:flex;align-items:center;gap:4px;font-weight:600}
+.trend-up{color:var(--engaged)}.trend-down{color:var(--fatigued)}.trend-stable{color:var(--muted)}
+
+/* Detail Panel */
+.detail-panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;margin-top:14px;display:none}
+.detail-panel.open{display:block;animation:slideIn .3s ease}
+@keyframes slideIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.detail-chart-box{background:var(--card);border-radius:12px;padding:16px}
+.detail-chart-box h4{font-size:13px;font-weight:600;margin-bottom:10px;color:var(--muted)}
+
+/* Alerts Table */
+.alerts-table{width:100%;font-size:12px;border-collapse:collapse}
+.alerts-table th{text-align:left;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--border);font-weight:500}
+.alerts-table td{padding:6px 8px;border-bottom:1px solid var(--border)}
+.alerts-table .alert-type{color:var(--fatigued);font-weight:600}
+
+/* Empty State */
+.empty{text-align:center;padding:60px 20px;color:var(--muted)}
+.empty h3{font-size:18px;margin-bottom:8px;color:var(--text)}
+
+/* Loading */
+.loading{display:flex;align-items:center;justify-content:center;padding:80px;color:var(--muted)}
+.spinner{width:24px;height:24px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin-right:12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+@media(max-width:768px){
+  .gauges{grid-template-columns:repeat(2,1fr)}
+  .detail-grid{grid-template-columns:1fr}
+  .student-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- Top Bar -->
+<div class="topbar">
+  <div class="logo">Pixie</div>
+  <select id="sessionSelect" onchange="loadSession(this.value)">
+    <option value="">Select a session...</option>
+  </select>
+  <div class="meta" id="sessionMeta">
+    <span><span class="label">Teacher:</span> <span class="val" id="metaTeacher">—</span></span>
+    <span><span class="label">Class:</span> <span class="val" id="metaClass">—</span></span>
+    <span><span class="label">Date:</span> <span class="val" id="metaDate">—</span></span>
+    <span><span class="label">Duration:</span> <span class="val" id="metaDuration">—</span></span>
+  </div>
+</div>
+
+<div class="container" id="mainContent">
+  <div class="empty" id="emptyState">
+    <h3>Select a session to view analytics</h3>
+    <p>Choose a completed session from the dropdown above.</p>
+  </div>
+  <div id="dashboardContent" style="display:none">
+    <!-- Context Timeline -->
+    <div class="section-title">Context Timeline</div>
+    <div class="timeline-bar" id="timelineBar"></div>
+    <div class="timeline-labels" id="timelineLabels"></div>
+
+    <!-- Class Gauges -->
+    <div class="section-title">Class Overview</div>
+    <div class="gauges">
+      <div class="gauge-card engaged"><canvas id="gaugeEngaged" width="100" height="100"></canvas><div class="pct" id="pctEngaged">—</div><div class="lbl">Engaged</div></div>
+      <div class="gauge-card distracted"><canvas id="gaugeDistracted" width="100" height="100"></canvas><div class="pct" id="pctDistracted">—</div><div class="lbl">Distracted</div></div>
+      <div class="gauge-card fatigued"><canvas id="gaugeFatigued" width="100" height="100"></canvas><div class="pct" id="pctFatigued">—</div><div class="lbl">Fatigued</div></div>
+      <div class="gauge-card social"><canvas id="gaugeSocial" width="100" height="100"></canvas><div class="pct" id="pctSocial">—</div><div class="lbl">Social</div></div>
+    </div>
+
+    <!-- Students -->
+    <div class="section-title">Students (<span id="studentCount">0</span>)</div>
+    <div class="student-grid" id="studentGrid"></div>
+
+    <!-- Detail Panel -->
+    <div class="detail-panel" id="detailPanel"></div>
+  </div>
+</div>
+
+<script>
+const CTX_COLORS = {lecture:'#3b82f6',writing:'#22c55e',board:'#f59e0b',group:'#a78bfa',qa:'#ec4899',leaving:'#6b7280',unknown:'#4b5563',unassigned:'#4b5563'};
+const STATE_COLORS = {engaged:'#22c55e',distracted:'#f59e0b',fatigued:'#ef4444',social:'#3b82f6'};
+let DATA = null;
+let gaugeCharts = {};
+let detailCharts = {};
+
+// ── Init ──
+async function init(){
+  const res = await fetch('/api/sessions');
+  const d = await res.json();
+  const sel = document.getElementById('sessionSelect');
+  (d.sessions||[]).forEach(s=>{
+    const o = document.createElement('option');
+    o.value = s.id;
+    o.textContent = `#${s.id} — ${s.class_name||'No class'} — ${s.date?.split('T')[0]||''} (${s.status})`;
+    sel.appendChild(o);
+  });
+}
+
+async function loadSession(id){
+  if(!id){document.getElementById('emptyState').style.display='';document.getElementById('dashboardContent').style.display='none';return}
+  document.getElementById('emptyState').style.display='none';
+  document.getElementById('dashboardContent').style.display='block';
+  const res = await fetch(`/api/session/${id}/full`);
+  DATA = await res.json();
+  renderAll();
+}
+
+function renderAll(){
+  if(!DATA)return;
+  renderMeta();renderTimeline();renderGauges();renderStudents();
+}
+
+// ── Meta ──
+function renderMeta(){
+  const s=DATA.session||{};
+  document.getElementById('metaTeacher').textContent=s.teacher_name||'—';
+  document.getElementById('metaClass').textContent=s.class_name||'—';
+  document.getElementById('metaDate').textContent=(s.date||'').split('T')[0]||'—';
+  const dur=s.duration_sec||0;
+  const m=Math.floor(dur/60),sec=Math.round(dur%60);
+  document.getElementById('metaDuration').textContent=`${m}m ${sec}s`;
+}
+
+// ── Timeline ──
+function renderTimeline(){
+  const segs=DATA.segments||[];const bar=document.getElementById('timelineBar');const labels=document.getElementById('timelineLabels');
+  bar.innerHTML='';labels.innerHTML='';
+  if(!segs.length){bar.innerHTML='<div style="flex:1;display:flex;align-items:center;justify-content:center;color:#8b8fa3;font-size:12px">No context data</div>';return}
+  const total=DATA.session?.duration_sec||segs[segs.length-1]?.end_sec||1;
+  const seen=new Set();
+  segs.forEach(seg=>{
+    const pct=((seg.end_sec-seg.start_sec)/total*100);
+    const c=CTX_COLORS[seg.context]||CTX_COLORS.unknown;
+    bar.innerHTML+=`<div class="timeline-seg" style="width:${Math.max(pct,2)}%;background:${c}" title="${seg.context}: ${seg.start_sec}s - ${seg.end_sec}s">${pct>8?seg.context:''}</div>`;
+    if(!seen.has(seg.context)){seen.add(seg.context);labels.innerHTML+=`<div class="chip"><span class="dot" style="background:${c}"></span>${seg.context}</div>`}
+  });
+}
+
+// ── Gauges ──
+function drawGauge(canvasId,pct,color){
+  if(gaugeCharts[canvasId])gaugeCharts[canvasId].destroy();
+  const ctx=document.getElementById(canvasId);
+  gaugeCharts[canvasId]=new Chart(ctx,{type:'doughnut',data:{datasets:[{data:[pct,100-pct],backgroundColor:[color,'#2d3040'],borderWidth:0}]},options:{cutout:'75%',responsive:false,plugins:{legend:{display:false},tooltip:{enabled:false}},animation:{animateRotate:true}}});
+}
+function renderGauges(){
+  const sc=DATA.scores||[];const gl=sc.find(s=>s.context==='global')||{};
+  const e=gl.engaged_pct||0,d=gl.distracted_pct||0,f=gl.fatigued_pct||0,s=gl.social_pct||0;
+  document.getElementById('pctEngaged').textContent=`${Math.round(e)}%`;
+  document.getElementById('pctDistracted').textContent=`${Math.round(d)}%`;
+  document.getElementById('pctFatigued').textContent=`${Math.round(f)}%`;
+  document.getElementById('pctSocial').textContent=`${Math.round(s)}%`;
+  drawGauge('gaugeEngaged',e,'#22c55e');drawGauge('gaugeDistracted',d,'#f59e0b');
+  drawGauge('gaugeFatigued',f,'#ef4444');drawGauge('gaugeSocial',s,'#3b82f6');
+}
+
+// ── Students ──
+function renderStudents(){
+  const grid=document.getElementById('studentGrid');grid.innerHTML='';
+  const students=DATA.students||[];
+  document.getElementById('studentCount').textContent=students.length;
+  if(!students.length){grid.innerHTML='<div class="empty"><p>No student data for this session</p></div>';return}
+  students.forEach((st,i)=>{
+    const name=st.display_name||st.persistent_id||'Unknown';
+    const initials=name.split(/[\s_]+/).map(w=>w[0]).join('').substring(0,2).toUpperCase();
+    const isPresent=st.present!==0;
+    const alerts=JSON.parse(st.alerts_json||'[]');
+    const trendIcon=st.trend==='improving'?'↑':st.trend==='declining'?'↓':'→';
+    const trendClass=st.trend==='improving'?'trend-up':st.trend==='declining'?'trend-down':'trend-stable';
+    const bars=[
+      {label:'Engaged',pct:st.engaged_pct||0,color:'#22c55e'},
+      {label:'Distracted',pct:st.distracted_pct||0,color:'#f59e0b'},
+      {label:'Fatigued',pct:st.fatigued_pct||0,color:'#ef4444'},
+      {label:'Social',pct:st.social_pct||0,color:'#3b82f6'},
+    ];
+    let barsHtml=bars.map(b=>`<div class="sc-bar-row"><span class="sc-bar-label">${b.label}</span><div class="sc-bar-track"><div class="sc-bar-fill" style="width:${b.pct}%;background:${b.color}"></div></div><span class="sc-bar-val">${Math.round(b.pct)}%</span></div>`).join('');
+    grid.innerHTML+=`
+    <div class="student-card ${isPresent?'':'absent'}" onclick="toggleDetail(${i})" id="scard-${i}">
+      <div class="sc-header">
+        <div class="sc-avatar">${initials}</div>
+        <div><div class="sc-name">${name}</div><div class="sc-pid">${st.persistent_id||''}</div></div>
+        <div class="sc-badges">
+          <span class="badge ${isPresent?'present':'absent'}">${isPresent?'Present':'Absent'}</span>
+          ${alerts.length?`<span class="badge alert">${alerts.length} alert${alerts.length>1?'s':''}</span>`:''}
+        </div>
+      </div>
+      ${isPresent?`<div class="sc-bars">${barsHtml}</div>
+      <div class="sc-footer">
+        <div><span style="color:#8b8fa3;font-size:11px">Engagement</span><div class="sc-engagement">${(st.engagement_score*100).toFixed(0)}%</div></div>
+        <div><span style="color:#8b8fa3;font-size:11px">State</span><div style="font-weight:600;font-size:12px">${st.dominant_state||'—'}</div></div>
+        <div class="sc-trend ${trendClass}">${trendIcon} ${st.trend||'stable'}</div>
+      </div>`:'<div style="text-align:center;padding:20px;color:#8b8fa3;font-size:13px">Student was not detected in this session</div>'}
+    </div>`;
+  });
+}
+
+// ── Detail Panel ──
+function toggleDetail(idx){
+  const panel=document.getElementById('detailPanel');
+  const st=DATA.students[idx];
+  if(!st||!st.present){panel.classList.remove('open');panel.style.display='none';return}
+  if(panel.dataset.idx==idx&&panel.classList.contains('open')){panel.classList.remove('open');panel.style.display='none';return}
+  panel.dataset.idx=idx;
+  const name=st.display_name||st.persistent_id;
+  const ctxScores=JSON.parse(st.context_scores_json||'[]');
+  const alerts=JSON.parse(st.alerts_json||'[]');
+
+  panel.innerHTML=`
+  <h3 style="margin-bottom:16px;font-size:16px">${name} — Detailed Analytics</h3>
+  <div class="detail-grid">
+    <div class="detail-chart-box"><h4>Behavioral Distribution</h4><canvas id="detailDist"></canvas></div>
+    <div class="detail-chart-box"><h4>Context Breakdown</h4><canvas id="detailCtx"></canvas></div>
+    <div class="detail-chart-box"><h4>Student vs Class Average</h4><canvas id="detailCompare"></canvas></div>
+    <div class="detail-chart-box"><h4>Alerts (${alerts.length})</h4>
+      ${alerts.length?`<table class="alerts-table"><thead><tr><th>Start</th><th>End</th><th>Duration</th><th>Type</th></tr></thead><tbody>${alerts.map(a=>`<tr><td>${a.start}s</td><td>${a.end}s</td><td>${a.duration}s</td><td class="alert-type">${a.type||'Inattention'}</td></tr>`).join('')}</tbody></table>`:'<p style="color:#8b8fa3;font-size:13px;padding:16px">No inattention alerts detected</p>'}
+    </div>
+  </div>`;
+  panel.classList.add('open');panel.style.display='block';
+  // Scroll to panel
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
+
+  // Distribution chart
+  new Chart(document.getElementById('detailDist'),{type:'bar',data:{
+    labels:['Engaged','Distracted','Fatigued','Social'],
+    datasets:[{data:[st.engaged_pct,st.distracted_pct,st.fatigued_pct,st.social_pct],backgroundColor:['#22c55e','#f59e0b','#ef4444','#3b82f6'],borderRadius:6,barThickness:32}]
+  },options:{indexAxis:'y',responsive:true,plugins:{legend:{display:false}},scales:{x:{max:100,grid:{color:'#2d3040'},ticks:{color:'#8b8fa3'}},y:{grid:{display:false},ticks:{color:'#e4e4e7',font:{weight:600}}}}}});
+
+  // Context chart
+  if(ctxScores.length){
+    new Chart(document.getElementById('detailCtx'),{type:'bar',data:{
+      labels:ctxScores.map(c=>c.context),
+      datasets:[{label:'Engagement',data:ctxScores.map(c=>(c.engagement_score*100).toFixed(1)),backgroundColor:ctxScores.map(c=>CTX_COLORS[c.context]||'#6366f1'),borderRadius:6,barThickness:28}]
+    },options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{max:100,grid:{color:'#2d3040'},ticks:{color:'#8b8fa3',callback:v=>v+'%'}},x:{grid:{display:false},ticks:{color:'#e4e4e7'}}}}});
+  }
+
+  // Comparison chart (student vs class average)
+  const gl=DATA.scores?.find(s=>s.context==='global')||{};
+  new Chart(document.getElementById('detailCompare'),{type:'radar',data:{
+    labels:['Engaged','Distracted','Fatigued','Social'],
+    datasets:[
+      {label:name,data:[st.engaged_pct,st.distracted_pct,st.fatigued_pct,st.social_pct],backgroundColor:'rgba(99,102,241,.2)',borderColor:'#6366f1',pointBackgroundColor:'#6366f1',borderWidth:2},
+      {label:'Class Avg',data:[gl.engaged_pct||0,gl.distracted_pct||0,gl.fatigued_pct||0,gl.social_pct||0],backgroundColor:'rgba(139,143,163,.15)',borderColor:'#8b8fa3',pointBackgroundColor:'#8b8fa3',borderWidth:2}
+    ]
+  },options:{responsive:true,scales:{r:{angleLines:{color:'#2d3040'},grid:{color:'#2d3040'},pointLabels:{color:'#e4e4e7',font:{size:12}},ticks:{display:false},min:0,max:100}},plugins:{legend:{labels:{color:'#e4e4e7',font:{size:11}}}}}});
+}
+
+init();
+</script>
+</body>
+</html>
